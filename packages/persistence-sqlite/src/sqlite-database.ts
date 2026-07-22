@@ -131,7 +131,8 @@ CREATE TABLE IF NOT EXISTS spawn_keys (
   persona TEXT NOT NULL,
   task_id TEXT,
   workspace_mode TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  external_reference TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_spawn_keys_project ON spawn_keys(project_id);
 
@@ -156,6 +157,7 @@ export function openSqlite(path: string): DatabaseSync {
   migrateWorkspacesBaseRef(db);
   migrateArtifactManifest(db);
   migrateAgentStandingInstructions(db);
+  migrateSpawnKeysExternalReference(db);
   // --- Concurrency / durability strategy (M1.6 #6) ---
   // WAL allows concurrent readers while a writer holds the lock, and makes
   // BEGIN IMMEDIATE acquisitions from other connections queue instead of
@@ -191,5 +193,13 @@ function migrateAgentStandingInstructions(db: DatabaseSync): void {
   const columns = db.prepare(`PRAGMA table_info(agents)`).all() as { name: string }[];
   if (!columns.some((c) => c.name === "standing_instructions")) {
     db.exec(`ALTER TABLE agents ADD COLUMN standing_instructions TEXT`);
+  }
+}
+
+/** Defensive migration: opaque externalReference JSON on spawn_keys (KTD8 / U7). */
+function migrateSpawnKeysExternalReference(db: DatabaseSync): void {
+  const columns = db.prepare(`PRAGMA table_info(spawn_keys)`).all() as { name: string }[];
+  if (!columns.some((c) => c.name === "external_reference")) {
+    db.exec(`ALTER TABLE spawn_keys ADD COLUMN external_reference TEXT`);
   }
 }

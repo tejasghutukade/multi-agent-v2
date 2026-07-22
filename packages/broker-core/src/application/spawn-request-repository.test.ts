@@ -107,4 +107,23 @@ describe("SpawnRequestRepository durability (sqlite)", () => {
     const byTask = await repo2.findByTaskId(parseTaskId("task-7"));
     expect(byTask?.idempotencyKey).toBe("k1");
   });
+
+  it("persists opaque externalReference across restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spawn-req-ext-"));
+    const path = join(dir, "broker.db");
+    const ext = {
+      system: "external-board",
+      entityType: "ticket",
+      entityId: "T-7",
+    };
+    const db1 = openSqlite(path);
+    const repo1 = new SqliteSpawnRequestRepository(db1);
+    await repo1.reserve(makeRecord("k-ext", { externalReference: ext, taskId: parseTaskId("task-ext") }));
+    db1.close?.();
+
+    const db2 = openSqlite(path);
+    const repo2 = new SqliteSpawnRequestRepository(db2);
+    const found = await repo2.find("k-ext");
+    expect(found?.externalReference).toEqual(ext);
+  });
 });

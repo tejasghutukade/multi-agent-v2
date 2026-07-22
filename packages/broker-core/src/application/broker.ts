@@ -176,7 +176,8 @@ function spawnRequestEqual(a: SpawnRequestRecord, b: SpawnRequestRecord): boolea
     a.agentId === b.agentId &&
     a.persona === b.persona &&
     a.taskId === b.taskId &&
-    a.workspaceMode === b.workspaceMode
+    a.workspaceMode === b.workspaceMode &&
+    JSON.stringify(a.externalReference ?? null) === JSON.stringify(b.externalReference ?? null)
   );
 }
 
@@ -717,7 +718,7 @@ export class Broker implements BrokerClient {
       taskId: spawn.taskId,
       runId: record?.activeRunId ?? null,
       idempotencyKey: spawn.idempotencyKey,
-      externalRef: null,
+      externalRef: spawn.externalReference ?? null,
     };
   }
 
@@ -947,6 +948,7 @@ export class Broker implements BrokerClient {
       taskId: request.taskId ?? null,
       workspaceMode: request.workspaceMode ?? null,
       createdAt: this.deps.clock.now(),
+      ...(request.externalReference ? { externalReference: request.externalReference } : {}),
     };
 
     // Durable idempotency (survives restarts via spawn_keys).
@@ -2181,6 +2183,7 @@ export class Broker implements BrokerClient {
           ? results[results.length - 1]
           : null;
     const runIds = results.map((r) => r.runId);
+    const spawn = await this.deps.spawnRequests.findByTaskId(params.taskId);
     this.deps.audit.record(
       this.makeEvent(
         task.projectId,
@@ -2195,6 +2198,9 @@ export class Broker implements BrokerClient {
             artifactIds: finalResult ? (finalResult.artifactIds as ArtifactId[]) : [],
             runIds,
             ...(finalResult ? { finalRunId: finalResult.runId } : {}),
+            ...(spawn?.externalReference
+              ? { externalReference: spawn.externalReference }
+              : {}),
           }),
           // `task.terminal` rides on the SystemEvent envelope; include the task's
           // project for envelope filtering parity with other events.

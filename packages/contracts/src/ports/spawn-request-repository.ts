@@ -1,4 +1,5 @@
 import type { AgentId, PersonaId, ProjectId, TaskId } from "../ids";
+import type { ExternalReference } from "./broker-client";
 import type { WorkspaceMode } from "./workspace-manager";
 
 /**
@@ -14,6 +15,8 @@ export interface SpawnRequestRecord {
   taskId: TaskId | null;
   workspaceMode: WorkspaceMode | null;
   createdAt: string;
+  /** Opaque external correlation; carried for getSpawn / task.terminal (KTD8). */
+  externalReference?: ExternalReference;
 }
 
 export interface SpawnRequestRepository {

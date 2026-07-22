@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { SpawnRequestRecord, SpawnRequestRepository } from "@contracts/ports/spawn-request-repository";
+import type { ExternalReference } from "@contracts/ports/broker-client";
 import { parseAgentId, parsePersonaId, parseProjectId, parseTaskId } from "@contracts/ids";
 import type { TaskId } from "@contracts/ids";
 import type { WorkspaceMode } from "@contracts/ports/workspace-manager";
@@ -13,9 +14,20 @@ interface SpawnKeyRow {
   task_id: string | null;
   workspace_mode: string | null;
   created_at: string;
+  external_reference: string | null;
+}
+
+function parseExternalReference(raw: string | null): ExternalReference | undefined {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as ExternalReference;
+  } catch {
+    return undefined;
+  }
 }
 
 function rowToRecord(row: SpawnKeyRow): SpawnRequestRecord {
+  const externalReference = parseExternalReference(row.external_reference);
   return {
     idempotencyKey: row.key,
     projectId: parseProjectId(row.project_id),
@@ -24,6 +36,7 @@ function rowToRecord(row: SpawnKeyRow): SpawnRequestRecord {
     taskId: row.task_id ? parseTaskId(row.task_id) : null,
     workspaceMode: (row.workspace_mode as WorkspaceMode | null) ?? null,
     createdAt: row.created_at,
+    ...(externalReference ? { externalReference } : {}),
   };
 }
 
@@ -41,8 +54,8 @@ export class SqliteSpawnRequestRepository implements SpawnRequestRepository {
     // connection racing the same key still reads the same committed row.
     const info = this.db
       .prepare(
-        `INSERT OR IGNORE INTO spawn_keys (key, project_id, agent_id, persona, task_id, workspace_mode, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO spawn_keys (key, project_id, agent_id, persona, task_id, workspace_mode, created_at, external_reference)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         request.idempotencyKey,
@@ -52,6 +65,7 @@ export class SqliteSpawnRequestRepository implements SpawnRequestRepository {
         request.taskId,
         request.workspaceMode,
         request.createdAt,
+        request.externalReference ? JSON.stringify(request.externalReference) : null,
       );
     if (info.changes === 0) {
       const row = this.db
