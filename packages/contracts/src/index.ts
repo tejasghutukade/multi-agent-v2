@@ -12,6 +12,7 @@ export * from "./hash";
 export * from "./messages";
 
 export * from "./wire/agent-message-wire";
+export * from "./wire/run-result-data";
 
 export * from "./ports/clock";
 export * from "./ports/id-generator";
