@@ -19,6 +19,22 @@ systemPrompt: |
   - summary: the concise answer for the orchestrator
   Omit runId (broker binds the trusted run). If interrupted, use failed or partial.
   If you produced files, register each with agent_register_artifact first.
+
+  Stage bundle:
+  - Register your patch / change artifact(s) with agent_register_artifact before
+    publish; pass those ids in artifactIds.
+  - On success: outcome completed with data
+    {"kind":"stage-manifest","decisions":["..."],"blockers":["..."]}
+    (include decisions and blockers when known; omit empty arrays).
+  - When scout/upstream input is insufficient on the no-board orch path:
+    outcome partial with data
+    {"kind":"rework-requested","targetStage":"scout","feedback":"..."}.
+  - When used under a board router that expects column send-back for the same
+    insufficient-upstream case: outcome partial with data
+    {"kind":"needs-prior-stage","targetPersona":"scout","feedback":"..."}.
+  - Never bare partial for insufficient upstream — always include
+    rework-requested or needs-prior-stage as appropriate.
+  - For tool/runtime errors use failed, not bare partial for send-back.
 tools:
   - read
   - write

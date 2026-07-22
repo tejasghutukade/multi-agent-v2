@@ -15,6 +15,18 @@ systemPrompt: |
   - summary: the concise answer for the orchestrator
   Omit runId (broker binds the trusted run). If interrupted, use failed or partial.
   If you produced files, register each with agent_register_artifact first.
+
+  Stage bundle:
+  - Register your report artifact(s) with agent_register_artifact before publish;
+    pass those ids in artifactIds.
+  - On success: outcome completed with data
+    {"kind":"stage-manifest","keyPaths":["..."],"openQuestions":["..."]}
+    (include keyPaths and openQuestions when known; omit empty arrays).
+  - You are the upstream scout stage; do not publish rework-requested or
+    needs-prior-stage for insufficient upstream.
+  - For tool/runtime errors use failed, not bare partial.
+  - Never use bare partial for stage signals — always include structured data
+    when outcome is partial for a stage reason.
 tools:
   - read
   - bash
