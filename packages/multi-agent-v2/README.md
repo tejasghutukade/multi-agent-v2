@@ -238,6 +238,45 @@ Optional checks: `workspaceMode=git-worktree` on a scout isolates under `.worktr
 
 `release_agent` default is immediate pane close. Use `mode: "graceful"` only when you need full drain/settle/attest. `get_task_status` is inspection-only — not part of this oracle.
 
+**No-board orch multi-stage + rework oracle (P1–P8)**
+
+Use after the scout/worker smokes when validating dual-router stage support on the built-in orchestrator path (no workboard). Prefer a git project with scout/worker/reviewer personas enabled. Setup is the same `npm run build:extension` + `MA2_LIVE=1 pi` as above. Optional: `MA2_DEBUG_DELIVERY=1` on the first run if notify formatting is unclear.
+
+Standing instructions template (embed at scout spawn when useful):
+
+```text
+Pipeline: scout → worker → reviewer on one shared workspace.
+Use persistent=true; attachWorkspaceId for later stages; preserveWorkspace until the job is done.
+On partial + data.kind=rework-requested: send_task the targetStage agent; do not advance or release the publisher.
+Cap auto rework at 3 rounds per edge (worker→scout, reviewer→worker); then escalate to the user.
+```
+
+| # | You say / do | Pass if |
+|---|--------------|---------|
+| P1 | Ask orch to run a three-stage job (scout then worker then reviewer) on one feature | Orch spawns scout with `persistent=true`, ends turn; scout publishes `completed` + `data.kind=stage-manifest` with artifacts. |
+| P2 | Watch orch after scout result | Orch spawns worker with `attachWorkspaceId` + `persistent=true` (same workspace); does not release scout yet if still needed for rework. |
+| P3 | After worker result | Orch spawns reviewer with same `attachWorkspaceId` + `persistent=true`. |
+| P4 | Force or observe worker→scout rework | Worker publishes `partial` + `data.kind=rework-requested` with `targetStage: scout` and feedback; orch inbound shows rework footer. |
+| P5 | Orch handles rework | Orch `send_task`s the live scout (no new spawn); does not release the waiting worker. |
+| P6 | Scout re-publishes | Scout receives follow-up run (new `activeRunId`); second `agent_publish_result` succeeds with updated manifest. |
+| P7 | Resume worker | Orch `send_task`s the same worker; worker resumes and can publish again. |
+| P8 | Reviewer completes | Reviewer publishes `completed` + `stage-manifest`; orch reports to user; releases with workspace cleanup when done. |
+
+Fail fast: notify missing `data:` / `artifactIds:` lines → rebuild broker + extension. Second scout publish rejected → follow-up run mint regression. Orch treats `needs-prior-stage` as send-back → orch prompt regression (board-only signal).
+
+**External-router signal proof (E1–E4)**
+
+Board integration stays out of this repo. These steps prove the support surface an external router needs (correlation + structured publish). Prefer a small script or REPL against `BrokerClient`; pi-workboard is not required.
+
+| # | Do | Pass if |
+|---|----|---------|
+| E1 | `requestSpawn` a temporary specialist with `externalReference` (`system` / `entityType` / `entityId`) and an idempotency key | Spawn succeeds; `getSpawn(key).externalRef` round-trips the same opaque reference. |
+| E2 | Specialist publishes `completed` with `artifactIds` and `data: { kind: "stage-manifest", ... }` | `getRunResult(runId)` returns `data` + `artifactIds`; subscribe/`getEvents` observes `release.result_published` and/or `run.completed` for that run. |
+| E3 | Release / settle until the task terminals | `task.terminal` payload includes the same `externalReference` (correlate via spawn key / taskId). |
+| E4 | Separate run: publish `partial` + `data: { kind: "needs-prior-stage", targetPersona, feedback }` | `getRunResult` exposes that `data`; MA2 does not require orch hold-and-resume — the external router owns the column move. |
+
+Automated coverage for E1–E3 lives in `packages/broker-core/src/application/external-correlation.test.ts` and notify tests in `run-result-publish.test.ts`. E4 is covered by notify + type-guard tests; live proof is optional.
+
 ### Manual copy install (equivalent)
 
 ```bash
