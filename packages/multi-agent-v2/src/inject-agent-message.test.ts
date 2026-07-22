@@ -43,6 +43,101 @@ describe("formatInboundAgentMessage", () => {
     expect(text).toContain("agent_publish_result");
     expect(text).toContain("[Task from");
   });
+
+  it("rework-requested notify includes targetStage and orch rework footer", () => {
+    const text = formatInboundAgentMessage(
+      fakeMessage({
+        from: parseAgentId("worker"),
+        type: "message",
+        body: {
+          text: "needs rework",
+          metadata: {
+            kind: "run_result_notify",
+            outcome: "partial",
+            summary: "needs rework",
+            taskId: "task-1",
+            runId: "run-1",
+            artifactIds: ["art-1"],
+            data: {
+              kind: "rework-requested",
+              targetStage: "scout",
+              feedback: "need more paths",
+            },
+          },
+        },
+      }),
+    );
+    expect(text).toContain("artifactIds:");
+    expect(text).toContain("data:");
+    expect(text).toContain("targetStage");
+    expect(text).toContain("scout");
+    expect(text).toMatch(/send_task/i);
+    expect(text).toMatch(/do not (advance|release)/i);
+    expect(text).not.toMatch(/board owns/i);
+  });
+
+  it("needs-prior-stage notify shows data and board-owned note without orch rework footer", () => {
+    const text = formatInboundAgentMessage(
+      fakeMessage({
+        from: parseAgentId("reviewer"),
+        type: "message",
+        body: {
+          text: "upstream insufficient",
+          metadata: {
+            kind: "run_result_notify",
+            outcome: "partial",
+            summary: "upstream insufficient",
+            taskId: "task-2",
+            runId: "run-2",
+            data: {
+              kind: "needs-prior-stage",
+              targetPersona: "worker",
+              feedback: "patch incomplete",
+            },
+          },
+        },
+      }),
+    );
+    expect(text).toContain("data:");
+    expect(text).toContain("needs-prior-stage");
+    expect(text).toContain("targetPersona");
+    expect(text).toContain("worker");
+    expect(text).toMatch(/board owns/i);
+    expect(text).not.toMatch(/send_task.*targetStage|do not (advance|release)/i);
+  });
+
+  it("completed + stage-manifest includes data JSON and no rework footer", () => {
+    const text = formatInboundAgentMessage(
+      fakeMessage({
+        from: parseAgentId("scout"),
+        type: "message",
+        body: {
+          text: "scout done",
+          metadata: {
+            kind: "run_result_notify",
+            outcome: "completed",
+            summary: "scout done",
+            taskId: "task-3",
+            runId: "run-3",
+            artifactIds: ["art-report"],
+            data: {
+              kind: "stage-manifest",
+              keyPaths: ["src/foo.ts"],
+              openQuestions: ["scope of bar?"],
+            },
+          },
+        },
+      }),
+    );
+    expect(text).toContain("artifactIds:");
+    expect(text).toContain('"art-report"');
+    expect(text).toContain("data:");
+    expect(text).toContain("stage-manifest");
+    expect(text).toContain("src/foo.ts");
+    expect(text).not.toMatch(/send_task/i);
+    expect(text).not.toMatch(/do not (advance|release)/i);
+    expect(text).not.toMatch(/board owns/i);
+  });
 });
 
 describe("injectText", () => {
