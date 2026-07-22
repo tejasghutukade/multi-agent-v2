@@ -2029,6 +2029,29 @@ export class Broker implements BrokerClient {
         status: "ready",
       });
     }
+    const textLines = [
+      `[Run result from ${result.agentId}]`,
+      `outcome: ${result.outcome}`,
+      `summary: ${result.summary}`,
+      `taskId: ${result.taskId}`,
+      `runId: ${result.runId}`,
+    ];
+    const metadata: Record<string, unknown> = {
+      kind: "run_result_notify",
+      outcome: result.outcome,
+      summary: result.summary,
+      taskId: String(result.taskId),
+      runId: String(result.runId),
+      agentId: String(result.agentId),
+    };
+    if (result.artifactIds.length > 0) {
+      textLines.push(`artifactIds: ${JSON.stringify(result.artifactIds)}`);
+      metadata.artifactIds = result.artifactIds;
+    }
+    if (result.data !== undefined) {
+      textLines.push(`data: ${JSON.stringify(result.data)}`);
+      metadata.data = result.data;
+    }
     const message: AgentMessage = {
       schemaVersion: 1,
       messageId: parseMessageId(this.deps.ids.generate("msg")),
@@ -2044,21 +2067,8 @@ export class Broker implements BrokerClient {
       urgency: "normal",
       expectsReply: false,
       body: {
-        text: [
-          `[Run result from ${result.agentId}]`,
-          `outcome: ${result.outcome}`,
-          `summary: ${result.summary}`,
-          `taskId: ${result.taskId}`,
-          `runId: ${result.runId}`,
-        ].join("\n"),
-        metadata: {
-          kind: "run_result_notify",
-          outcome: result.outcome,
-          summary: result.summary,
-          taskId: String(result.taskId),
-          runId: String(result.runId),
-          agentId: String(result.agentId),
-        },
+        text: textLines.join("\n"),
+        metadata,
       },
       createdAt: this.deps.clock.now(),
     };

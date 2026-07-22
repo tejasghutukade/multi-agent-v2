@@ -70,6 +70,122 @@ describe("M6R-4 publishRunResult — publish, idempotency, conflict (WB-0041 AC-
     expect(delivered[0]?.summary).toBe("notify me");
   });
 
+  it("run_result_notify metadata includes data.kind=rework-requested", async () => {
+    const b = build();
+    const agentId = parseAgentId("p:writer-p:rework") as AgentId;
+    const taskId = parseTaskId("task-rework");
+    const runId = parseRunId("run-rework");
+    const artifactId = parseArtifactId("art-rework");
+    await registerWorkingAgent(b, agentId, taskId, runId, artifactId);
+
+    const delivered: Array<{ text?: string; metadata?: Record<string, unknown> }> = [];
+    b.client.setDeliverySink((message) => {
+      const meta = message.body.metadata ?? {};
+      if (meta.kind === "run_result_notify") {
+        delivered.push({ text: message.body.text, metadata: meta });
+      }
+    });
+
+    const data = { kind: "rework-requested", reason: "fix missing" };
+    await b.client.publishRunResult(
+      publishReq(agentPrincipal(agentId, b.projectId), {
+        summary: "needs rework",
+        data,
+      }),
+    );
+
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.metadata?.data).toEqual(data);
+    expect(delivered[0]?.text).toContain(`data: ${JSON.stringify(data)}`);
+  });
+
+  it("run_result_notify metadata includes data.kind=needs-prior-stage", async () => {
+    const b = build();
+    const agentId = parseAgentId("p:writer-p:prior") as AgentId;
+    const taskId = parseTaskId("task-prior");
+    const runId = parseRunId("run-prior");
+    const artifactId = parseArtifactId("art-prior");
+    await registerWorkingAgent(b, agentId, taskId, runId, artifactId);
+
+    const delivered: Array<{ text?: string; metadata?: Record<string, unknown> }> = [];
+    b.client.setDeliverySink((message) => {
+      const meta = message.body.metadata ?? {};
+      if (meta.kind === "run_result_notify") {
+        delivered.push({ text: message.body.text, metadata: meta });
+      }
+    });
+
+    const data = { kind: "needs-prior-stage", stage: "scout" };
+    await b.client.publishRunResult(
+      publishReq(agentPrincipal(agentId, b.projectId), {
+        summary: "blocked on prior stage",
+        data,
+      }),
+    );
+
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.metadata?.data).toEqual(data);
+    expect(delivered[0]?.text).toContain(`data: ${JSON.stringify(data)}`);
+  });
+
+  it("run_result_notify includes artifactIds when present", async () => {
+    const b = build();
+    const agentId = parseAgentId("p:writer-p:arts") as AgentId;
+    const taskId = parseTaskId("task-arts");
+    const runId = parseRunId("run-arts");
+    const artifactId = parseArtifactId("art-arts");
+    await registerWorkingAgent(b, agentId, taskId, runId, artifactId);
+
+    const delivered: Array<{ text?: string; metadata?: Record<string, unknown> }> = [];
+    b.client.setDeliverySink((message) => {
+      const meta = message.body.metadata ?? {};
+      if (meta.kind === "run_result_notify") {
+        delivered.push({ text: message.body.text, metadata: meta });
+      }
+    });
+
+    const artifactIds = [String(artifactId)];
+    await b.client.publishRunResult(
+      publishReq(agentPrincipal(agentId, b.projectId), {
+        summary: "with artifacts",
+        artifactIds,
+      }),
+    );
+
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.metadata?.artifactIds).toEqual(artifactIds);
+    expect(delivered[0]?.text).toContain(`artifactIds: ${JSON.stringify(artifactIds)}`);
+  });
+
+  it("run_result_notify omits data and artifactIds when absent", async () => {
+    const b = build();
+    const agentId = parseAgentId("p:writer-p:omit") as AgentId;
+    const taskId = parseTaskId("task-omit");
+    const runId = parseRunId("run-omit");
+    const artifactId = parseArtifactId("art-omit");
+    await registerWorkingAgent(b, agentId, taskId, runId, artifactId);
+
+    const delivered: Array<{ text?: string; metadata?: Record<string, unknown> }> = [];
+    b.client.setDeliverySink((message) => {
+      const meta = message.body.metadata ?? {};
+      if (meta.kind === "run_result_notify") {
+        delivered.push({ text: message.body.text, metadata: meta });
+      }
+    });
+
+    await b.client.publishRunResult(
+      publishReq(agentPrincipal(agentId, b.projectId), {
+        summary: "bare result",
+      }),
+    );
+
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.metadata).not.toHaveProperty("data");
+    expect(delivered[0]?.metadata).not.toHaveProperty("artifactIds");
+    expect(delivered[0]?.text).not.toContain("data:");
+    expect(delivered[0]?.text).not.toContain("artifactIds:");
+  });
+
   it("AC-1: idempotent re-publish of an identical result is a no-op (no second row)", async () => {
     const b = build();
     const agentId = parseAgentId("p:writer-p:i") as AgentId;
