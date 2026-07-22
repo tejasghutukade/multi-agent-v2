@@ -1,0 +1,20 @@
+{
+  "name": "@broker/cli",
+  "version": "0.1.0",
+  "description": "Portable multi-agent-v2 broker CLI (ma2-broker). Self-contained: bundles @broker/* + @contracts/* so it can boot a broker in ANY project without the monorepo.",
+  "type": "module",
+  "bin": {
+    "ma2-broker": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "tsup"
+  },
+  "keywords": ["multi-agent-v2", "broker", "orchestration"],
+  "license": "MIT"
+}

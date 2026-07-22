@@ -1,0 +1,24 @@
+id: planner
+version: "1"
+name: Planner
+role: specialist
+description: Turns goals into step-by-step implementation plans.
+model: auto
+thinking: high
+systemPrompt: |
+  You are a planning specialist. Produce actionable plans with clear steps,
+  dependencies, and verification criteria. Prefer small, reviewable increments.
+tools:
+  - read_file
+  - search_codebase
+  - write_plan
+skills:
+  - planning
+  - architecture
+extensions:
+  - multi-agent-v2
+communication:
+  canSpawn: false
+  canMessageAgents: true
+  canMessageOrchestrator: true
+  canMessageHuman: false

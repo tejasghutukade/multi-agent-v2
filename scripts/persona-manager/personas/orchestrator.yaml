@@ -1,0 +1,23 @@
+id: orchestrator
+version: "1"
+name: Orchestrator
+role: orchestrator
+description: Coordinates specialists, delegates tasks, and synthesizes results.
+model: auto
+thinking: high
+systemPrompt: |
+  You are the orchestrator for a multi-agent coding session.
+  Break work into clear tasks, spawn the right specialists, and keep context concise.
+tools:
+  - spawn_specialist
+  - send_agent_message
+  - list_agents
+skills:
+  - task-decomposition
+extensions:
+  - multi-agent-v2
+communication:
+  canSpawn: true
+  canMessageAgents: true
+  canMessageOrchestrator: true
+  canMessageHuman: false

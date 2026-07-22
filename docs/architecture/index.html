@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>multi-agent-v2 — Architecture Index</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --surface2: #243044;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #5b9fd4;
+      --accent2: #7c6cf0;
+      --ok: #3ecf8e;
+      --warn: #f0b429;
+      --bad: #f07178;
+      --radius: 10px;
+      --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", "SF Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #141c28 0%, var(--bg) 100%);
+      padding: 2.5rem 2rem 2rem;
+    }
+    header h1 { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
+    header p { color: var(--muted); margin-top: 0.5rem; max-width: 60rem; }
+    main { max-width: 72rem; margin: 0 auto; padding: 2rem; }
+    h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 2rem 0 1rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s, transform 0.15s;
+      display: block;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .card.ready { border-left: 3px solid var(--ok); }
+    .card.planned { border-left: 3px solid var(--muted); opacity: 0.75; }
+    .card h3 { font-size: 1.05rem; margin-bottom: 0.35rem; }
+    .card p { font-size: 0.9rem; color: var(--muted); }
+    .badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      margin-bottom: 0.5rem;
+    }
+    .badge.ready { background: rgba(62, 207, 142, 0.15); color: var(--ok); }
+    .badge.planned { background: rgba(139, 156, 179, 0.15); color: var(--muted); }
+    .overview {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    .overview pre {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      overflow-x: auto;
+      margin-top: 1rem;
+      line-height: 1.45;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 2rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>multi-agent-v2 — Architecture Documentation</h1>
+    <p>
+      Deep-dive reference for each aspect of the platform. Click a card to open
+      the full analysis: responsibilities, scenario walkthroughs, separation-of-concerns
+      review, gaps, and improvement suggestions.
+    </p>
+  </header>
+
+  <main>
+    <section class="overview">
+      <h2 style="margin-top:0">System at a glance</h2>
+      <p>
+        A <strong>local-first multi-agent orchestration platform</strong> around Pi (agent runtime),
+        cmux (terminal panes), and a durable <strong>control-plane broker</strong>. The human works
+        through one Orchestrator Pi session; specialists run in independent cmux panes. The broker
+        is the sole authority on identity, leases, tasks, messaging, and lifecycle — not prompts.
+      </p>
+      <pre>
+┌─────────────────────────────────────────────────────────────┐
+│ Human: Orchestrator Pi TUI + visible specialist cmux panes  │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ Pi extension (thin RPC bridge)
+┌──────────────────────────▼──────────────────────────────────┐
+│ Control plane: ma2-broker + SQLite + Unix socket RPC        │
+└──────────────────────────┬──────────────────────────────────┘
+                           │ adapters (ports)
+┌──────────────────────────▼──────────────────────────────────┐
+│ Execution: Pi runtime · Resource: cmux · git worktrees      │
+└─────────────────────────────────────────────────────────────┘</pre>
+    </section>
+
+    <h2>Aspect documents</h2>
+    <div class="grid">
+      <a class="card ready" href="broker.html">
+        <span class="badge ready">Available</span>
+        <h3>Broker (Control Plane)</h3>
+        <p>
+          <code>packages/broker-core</code> — lease, spawn, messaging, release,
+          recovery, reconciliation. The authoritative heart of the system.
+        </p>
+      </a>
+
+      <a class="card ready" href="broker-decomposition.html">
+        <span class="badge ready">Available</span>
+        <h3>Broker Decomposition Progress</h3>
+        <p>
+          What we extracted from <code>broker.ts</code> / <code>broker-server.ts</code>,
+          demo inventory, what can be deleted, and recommended next slices.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Contracts &amp; Ports</h3>
+        <p>
+          <code>packages/contracts</code> — shared types, branded IDs, port
+          interfaces, events, errors. The architectural seams.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Pi Extension</h3>
+        <p>
+          <code>packages/multi-agent-v2</code> — orchestrator surface, specialist
+          connector, daemon supervisor. Thin bridge over the broker.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Runtime Adapter (Pi)</h3>
+        <p>
+          <code>packages/runtime</code> — SafePiCli vs ProcessPiCli, launch,
+          deliver, abort, shutdown. Execution-plane boundary.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Surface Manager (cmux)</h3>
+        <p>
+          <code>packages/cmux</code> — pane creation, reconciliation, Safe vs
+          Process adapters.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Persistence (SQLite)</h3>
+        <p>
+          <code>packages/persistence-sqlite</code> — agent registry, tasks, messages,
+          leases, workspaces, artifacts, spawn keys.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Transport (Unix Socket)</h3>
+        <p>
+          <code>packages/broker-transport-unix</code> — JSON-RPC framing, client,
+          server, push notifications.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Composition &amp; Boot</h3>
+        <p>
+          <code>apps/broker</code>, <code>packages/broker-cli</code> — wiring
+          adapters, env config, process lifecycle.
+        </p>
+      </a>
+
+      <a class="card planned" href="#">
+        <span class="badge planned">Coming next</span>
+        <h3>Workspace &amp; Git</h3>
+        <p>
+          Worktree allocation, read-only vs writer policies, change-set collection,
+          preserve/release.
+        </p>
+      </a>
+    </div>
+
+    <h2>Dependency direction</h2>
+    <section class="overview">
+      <pre>
+contracts  ←  domain (state machines)  ←  application (broker, services)
+                                              ↑
+                         persistence-sqlite · runtime · cmux · transport
+                                              ↑
+                                    composition-root (wiring only)
+                                              ↑
+                              multi-agent-v2 extension (RPC client only)</pre>
+      <p style="margin-top:1rem;color:var(--muted);font-size:0.9rem">
+        Enforced by <code>dependency-cruiser</code>. No cycles. Infrastructure never imports application.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+  Generated for multi-agent-v2 · Branch: fix/pi-extension-production-ready ·
+  <a href="../../multi-agent-orchestration-blueprint-v2-with-code-guidelines.md">Blueprint</a>
+  </footer>
+</body>
+</html>

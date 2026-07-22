@@ -1,0 +1,27 @@
+{
+  "name": "multi-agent-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pi extension package for the multi-agent-v2 orchestration platform: orchestrator control surface + specialist connector (thin wrapper over the existing broker).",
+  "type": "module",
+  "bin": {
+    "ma2-broker": "dist/bin/ma2-broker"
+  },
+  "keywords": ["pi-package"],
+  "scripts": {
+    "build": "npm run build --prefix ../broker-cli && tsup",
+    "postbuild": "npm run copy:broker-bin && npm run copy:personas",
+    "copy:broker-bin": "node ./scripts/copy-broker-bin.mjs",
+    "copy:personas": "node ./scripts/copy-personas.mjs"
+  },
+  "files": [
+    "dist",
+    "personas"
+  ],
+  "pi": {
+    "extensions": [
+      "./dist/index.js",
+      "./dist/connector/index.js"
+    ]
+  }
+}

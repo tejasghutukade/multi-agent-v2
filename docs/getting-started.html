@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>multi-agent-v2 — Getting Started &amp; Testing</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #161c24;
+      --panel-2: #1c242e;
+      --border: #2a333f;
+      --text: #d7dee6;
+      --muted: #8b97a5;
+      --accent: #5ec8d8;
+      --accent-2: #c8a35e;
+      --ok: #6fcf97;
+      --warn: #e6b15e;
+      --bad: #e57373;
+      --code-bg: #11161c;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      font-size: 16px;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
+    header.page { border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 32px; }
+    header.page h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.01em; }
+    header.page .sub { color: var(--muted); font-size: 15px; }
+    .badges { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: #2c4a37; }
+    .badge.warn { color: var(--warn); border-color: #4a3f2c; }
+    nav.toc {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 40px;
+    }
+    nav.toc h2 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    nav.toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+    nav.toc li { margin: 4px 0; break-inside: avoid; }
+    section { margin-bottom: 48px; }
+    section > h2 {
+      font-size: 23px;
+      margin: 0 0 4px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: -0.01em;
+    }
+    section > h3 { font-size: 17px; margin: 28px 0 8px; color: var(--text); }
+    p { margin: 12px 0; }
+    .muted { color: var(--muted); }
+    ul, ol { padding-left: 22px; }
+    li { margin: 6px 0; }
+    code {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 6px;
+      color: #e4d6b8;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 13px;
+      color: #cdd6e0;
+      line-height: 1.55;
+    }
+    .comment { color: var(--muted); }
+    .kw { color: #c5a3f0; }
+    .str { color: #9fd49f; }
+    .fn { color: #7fd1e0; }
+    .callout {
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin: 18px 0;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      border-left-width: 4px;
+    }
+    .callout.note { border-left-color: var(--accent); }
+    .callout.warn { border-left-color: var(--warn); }
+    .callout.bad  { border-left-color: var(--bad); }
+    .callout .label { font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 4px; }
+    .callout.note .label { color: var(--accent); }
+    .callout.warn .label { color: var(--warn); }
+    .callout.bad  .label { color: var(--bad); }
+    table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14.5px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
+    td code { font-size: 12.5px; }
+    .status-done { color: var(--ok); font-weight: 600; }
+    .status-coded { color: var(--accent); font-weight: 600; }
+    .status-todo { color: var(--bad); font-weight: 600; }
+    .status-defer { color: var(--warn); font-weight: 600; }
+    .links-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .links-grid a { display: block; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-family: var(--mono); font-size: 13px; }
+    footer.page { border-top: 1px solid var(--border); margin-top: 64px; padding-top: 20px; color: var(--muted); font-size: 13px; }
+    .kbd { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="page">
+    <h1>multi-agent-v2 — Getting Started &amp; Testing</h1>
+    <div class="sub">
+      A local-first multi-agent orchestration platform around <strong>Pi</strong>, <strong>cmux</strong>,
+      and a durable control-plane broker. This page explains how to get the repo running, how to
+      exercise what is built, and how a human can act as the orchestrator today using the manual-orchestration
+      primitives.
+    </div>
+    <div class="badges">
+      <span class="badge ok">M0–M6R implemented</span>
+      <span class="badge">M7-1 / M7-2 contracts coded</span>
+      <span class="badge warn">M7-3 / M7-4 not built</span>
+      <span class="badge warn">M8 auto-orchestrator deferred</span>
+      <span class="badge">Docs only — no code changes</span>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#getting-started">Getting started</a></li>
+      <li><a href="#testing">Testing &amp; quality</a></li>
+      <li><a href="#manual-orchestration">Manual orchestration</a></li>
+      <li><a href="#status">Build status (built vs deferred)</a></li>
+      <li><a href="#cannot-yet">What you cannot do yet</a></li>
+      <li><a href="#sources">Authoritative sources</a></li>
+    </ol>
+  </nav>
+
+  <!-- ============================================================= -->
+  <section id="getting-started">
+    <h2>1. Getting started</h2>
+
+    <h3>Prerequisites</h3>
+    <ul>
+      <li><strong>Node.js + npm</strong> — a current LTS is fine. The repo uses ESM and runs directly via <code>tsx</code> (no separate build step for the demo).</li>
+      <li><strong><code>cmux</code></strong> — only needed for the <em>live</em> execution path (<code>npm run demo -- --live</code>). The safe demo and the entire test suite run without it.</li>
+      <li><strong>A Pi install</strong> — required only for the live runtime path (M6R-2), where the broker launches a real Pi agent inside a cmux pane. Not required for the safe demo or for tests.</li>
+    </ul>
+
+    <div class="callout note">
+      <span class="label">Safe by default</span>
+      The default <code>npm run demo</code> (no <code>--live</code>) boots the broker with an in-memory
+      fake connector and never touches cmux, Pi, or your filesystem beyond a temp dir. It is safe to run anywhere.
+    </div>
+
+    <h3>Install</h3>
+    <pre><code><span class="comment"># reproducible install (preferred)</span>
+npm ci
+
+<span class="comment"># or, if package-lock.json is not present / you want latest compatible</span>
+npm install</code></pre>
+    <p class="muted">
+      The workspace ships its scripts at the repo root (<code>package.json</code>). After install you can
+      run every command below from the repository root.
+    </p>
+
+    <h3>Run the broker + demo</h3>
+    <p>The <code>apps/demo</code> harness is the thinnest end-to-end example: it boots the broker, acquires the
+      orchestrator lease (with fencing), spawns a specialist, sends a message, and demonstrates
+      release / restart / fencing. It doubles as the template for the manual-orchestration recipe in §3.</p>
+
+    <pre><code><span class="comment"># Safe mode — boots the broker with an in-memory fake connector.</span>
+<span class="comment"># Demonstrates lease + fencing, spawn, message, release, restart recovery.</span>
+npm run demo
+
+<span class="comment"># Live mode — the broker launches a REAL Pi agent in a cmux pane (milestone M6R-2).</span>
+<span class="comment"># Requires cmux + a Pi install to be available on PATH.</span>
+npm run demo -- --live</code></pre>
+
+    <p>What the demo actually does, in order:</p>
+    <ul>
+      <li>Boots the broker via the restart-recovery startup sequence (<code>startBroker</code>) over a SQLite DB + Unix socket in a temp dir.</li>
+      <li>Authenticates as the orchestrator with a fencing token and starts a lease-renewal heartbeat loop.</li>
+      <li>Spawns a <code>reviewer</code> specialist and sends it a single instruction message.</li>
+      <li>Simulates a broker kill mid-run, restarts over the <em>same</em> SQLite DB, and shows recovery (lease continuity, specialist marked disconnected, run/workspace preserved).</li>
+      <li>Shows fencing: a second orchestrator instance is rejected while the first lease is valid.</li>
+      <li>Lists agents, releases the specialist, and exits.</li>
+    </ul>
+    <p class="muted">Source: <code>apps/demo/src/main.ts</code>. See §5 for a link.</p>
+  </section>
+
+  <section id="pi-extension">
+    <h2>1b. Pi extension (thin-bridge)</h2>
+    <p>The platform also ships as a <strong>Pi extension package</strong> (<code>packages/multi-agent-v2</code>, WB-0062),
+      so a project Pi session can orchestrate specialists directly via <code>/orchestrate</code> instead of the
+      standalone demo harness. This is the <em>thin-bridge</em> topology (spike WB-0051): the broker stays an
+      <strong>external long-running process</strong> and remains the sole authority on lease/fencing/state — the
+      extension only spawns/attaches the broker, forwards lifecycle events, and invokes RPCs.</p>
+    <p>Locked decisions honored (WB-0051 §8.1):</p>
+    <ul>
+      <li><strong>Project-level connector</strong> — installed at <code>.pi/extensions/multi-agent-v2/</code>, discoverable by spawned specialist sessions.</li>
+      <li><strong>Project-local broker DB</strong> — <code>.pi/multi-agent-v2/db.sqlite</code> (SQLite + WAL).</li>
+      <li><strong>Project Pi session boots the broker</strong> — the daemon supervisor starts (or attaches to) the broker on <code>session_start</code>.</li>
+      <li><strong>One broker per project</strong> — attach-if-running with ownership tracking; the supervisor stops the broker on <code>session_shutdown</code> only if this session started it.</li>
+    </ul>
+    <pre><code><span class="comment"># 0. Build the extension (bundles @broker/* + @contracts/* into self-contained dist/).</span>
+<span class="comment">#    Pi's loader does NOT resolve the repo's tsconfig path aliases, so the</span>
+<span class="comment">#    built bundle is required (a raw source copy fails to load).</span>
+cd packages/multi-agent-v2 &amp;&amp; npm run build &amp;&amp; cd ../..
+
+<span class="comment"># 1. Install the BUILT extension at the project level (project-local).</span>
+mkdir -p .pi/extensions
+rm -rf .pi/extensions/multi-agent-v2
+cp -R packages/multi-agent-v2/dist .pi/extensions/multi-agent-v2/dist
+cp packages/multi-agent-v2/package.json .pi/extensions/multi-agent-v2/package.json
+
+<span class="comment"># 2. (Optional) register in .pi/settings.json for explicit discovery.</span>
+<span class="comment">#   { "extensions": ["./.pi/extensions/multi-agent-v2"] }</span>
+
+<span class="comment"># 3. In a project Pi session, the broker boots automatically on session_start.</span>
+<span class="comment">#    Then drive a specialist:</span>
+/orchestrate --persona reviewer --goal 'review the change'
+/release &lt;agentId&gt;</code></pre>
+    <p>End-to-end thin-bridge demo (boots the broker, spawns a specialist, releases it — headless):</p>
+    <pre><code>npx tsx scripts/ma2-demo/e2e.ts          <span class="comment"># safe mode (no real Pi agent)</span>
+npx tsx scripts/ma2-demo/e2e.ts --live    <span class="comment"># live mode (real Pi specialist in a cmux pane)</span></code></pre>
+    <p>Tools exposed by the orchestrator surface: <code>acquire_orchestrator_lease</code>, <code>spawn_specialist</code>,
+      <code>send_task</code>, <code>get_task_status</code>, <code>list_agents</code>, <code>register_artifact</code>,
+      <code>release_agent</code>, <code>abort_agent</code>. The specialist connector exposes <code>agent_publish_result</code>
+      and <code>agent_register_artifact</code>. An integration test covering the full path lives at
+      <code>packages/multi-agent-v2/src/integration.test.ts</code>.</p>
+    <p class="muted">No broker-core domain/state-machine changes were made — the extension adds only two thin RPCs
+      (<code>acquireOrchestratorLease</code>, <code>ingestLifecycle</code>) that delegate to existing broker-core methods.</p>
+  </section>
+
+  <!-- ============================================================= -->
+  <section id="testing">
+    <h2>2. Testing &amp; quality</h2>
+
+    <h3>Run the suite</h3>
+    <pre><code><span class="comment"># Full unit + contract + integration suite (vitest run)</span>
+npm test
+
+<span class="comment"># Same, but with the coverage gate enforced</span>
+npm run coverage</code></pre>
+
+    <h3>The quality gate</h3>
+    <p><code>npm run quality</code> is the all-in-one gate. It runs, in order:</p>
+    <pre><code>npm run typecheck      <span class="comment"># tsc --noEmit (strict, noUncheckedIndexedAccess, …)</span>
+npm run lint           <span class="comment"># eslint over packages/ and apps/</span>
+npm run format:check   <span class="comment"># prettier --check</span>
+npm run depcruise      <span class="comment"># dependency-boundary + circular-dependency checks</span>
+npm run sizecheck      <span class="comment"># fail if any source file exceeds 350 lines</span>
+npm run coverage       <span class="comment"># vitest run --coverage</span></code></pre>
+
+    <h3>What "green" means</h3>
+    <p>
+      A healthy run is <strong>green</strong>: all typecheck / lint / format / depcruise / sizecheck checks pass
+      <em>and</em> the test runner reports the expected baseline. As of this writing the baseline is
+      <span class="status-done">541 passed / 23 skipped</span> across 71 test files.
+      The skipped tests are intentional — they are the live-execution suites gated behind the
+      <code>RUN_LIVE_CMUX_TESTS</code> env var (see below). The baseline count moves as milestones land; treat
+      "green" as <em>all non-skipped tests passing</em> rather than a fixed number.
+    </p>
+
+    <div class="callout warn">
+      <span class="label">Live cmux path is gated</span>
+      The end-to-end suites that spawn <strong>real cmux panes</strong> and real Pi child processes
+      (e.g. <code>m1-5-e2e</code>, <code>m2-spawning-e2e</code>, <code>m3-workspace-isolation-e2e</code>,
+      <code>m4-artifact-persistence-e2e</code>, <code>m6r7-external-runtime-acceptance.e2e</code>) are wrapped in
+      <code>(RUN_LIVE_CMUX_TESTS ? describe : describe.skip)(...)</code>. They only run when you opt in:
+      <pre><code style="margin:8px 0 0"><span class="comment"># opt in to the live cmux e2e suites (requires cmux + Pi on PATH)</span>
+RUN_LIVE_CMUX_TESTS=1 npm test</code></pre>
+      <p style="margin:10px 0 0">
+        Without that variable, <code>npm test</code> is fully safe: no cmux, no real Pi, no external processes.
+        The default gating is deliberate — live execution is slower and depends on a working Pi/cmux install.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============================================================= -->
+  <section id="manual-orchestration">
+    <h2>3. Manual orchestration (you are the orchestrator)</h2>
+
+    <p>
+      There is no automated scheduler yet (M8 is deferred). But you <strong>can</strong> drive tasks today:
+      a human acts as the orchestrator by combining the <code>apps/demo</code> harness as a template with the
+      <code>BrokerClient</code> primitives exposed over the socket. The broker already owns the durable control
+      plane (leases, fencing, persistence, agent lifecycle, workspaces, reconciliation), so the only missing piece
+      is the loop that decides <em>what to spawn next and when to release</em> — and that is exactly what a human
+      can do by hand.
+    </p>
+
+    <h3>The primitives you drive</h3>
+    <p>All of these are methods on <code>BrokerClient</code> (see <code>packages/contracts/src/ports/broker-client.ts</code>):</p>
+    <ul>
+      <li><code>requestSpawn(auth, { projectId, persona, idempotencyKey, initialTask })</code> — spawn a specialist.
+        <code>initialTask</code> can carry <code>title</code>, <code>description</code>, <code>dependsOn: TaskId[]</code>,
+        and artifact declarations (<code>inputArtifacts</code> / <code>outputArtifacts</code>).</li>
+      <li><code>subscribe(handler): Unsubscribe</code> — live event subscription (M6R-5). Fires for every recorded
+        system event (run lifecycle, release, broker restart, …). Use it to observe progress.</li>
+      <li><code>getTask(taskId): Promise&lt;TaskRecord | null&gt;</code> — read a task's current state, including its
+        authoritative <code>dependsOn</code> and artifact declarations.</li>
+      <li><code>getTaskResult(taskId): Promise&lt;RunResult | null&gt;</code> — fetch the selected (final) result for a task;
+        <strong>returns <code>null</code> until the task is terminal</strong>, so it is your completion signal.</li>
+      <li><code>getRunResult(runId)</code> / <code>listTaskRuns(taskId)</code> — finer-grained result lookups.</li>
+      <li><code>requestRelease(auth, { projectId, agentId })</code> — release a specialist (graceful or forced) so its
+        pane/workspace closes and you can advance to the next task.</li>
+    </ul>
+
+    <div class="callout note">
+      <span class="label">Completion detection</span>
+      Until <code>task.terminal</code> (M7-3) ships, detect a task's completion by polling/awaiting
+      <code>getTaskResult(taskId)</code> (or watching <code>run.completed</code> via <code>subscribe</code>). A non-null
+      <code>RunResult</code> means the task reached its final terminal state.
+    </div>
+
+    <h3>Copy-paste driver recipe</h3>
+    <p>A minimal human-in-the-loop driver: spawn a task, wait for its result, then release the specialist and move on.</p>
+    <pre><code><span class="kw">import</span> { SocketBrokerClient } <span class="kw">from</span> <span class="str">"@broker-core/application/broker-client"</span>;
+<span class="kw">import</span> { parseProjectId, parsePersonaId, orchestratorAgentId } <span class="kw">from</span> <span class="str">"@contracts/ids"</span>;
+
+<span class="kw">const</span> projectId = <span class="fn">parseProjectId</span>(<span class="str">"nxtrol"</span>);
+<span class="kw">const</span> orchId = <span class="fn">orchestratorAgentId</span>(projectId);
+<span class="kw">const</span> auth = (token) =&gt; ({ projectId, holderAgentId: orchId, holderInstanceId: <span class="fn">parseInstanceId</span>(<span class="str">"manual-driver"</span>), fencingToken: token });
+
+<span class="kw">const</span> client = <span class="kw">new</span> <span class="fn">SocketBrokerClient</span>(socketPath);
+<span class="kw">await</span> client.<span class="fn">connect</span>();
+<span class="kw">await</span> client.<span class="fn">authenticate</span>(auth(lease.fencingToken));
+
+<span class="comment">// 1) Subscribe to observe progress (live events, M6R-5)</span>
+client.<span class="fn">subscribe</span>((evt) =&gt; console.log(evt.type, evt.taskId ?? <span class="str">""</span>));
+
+<span class="comment">// 2) Spawn a task — with a dependency edge and artifact declarations (M7-1 / M7-2)</span>
+<span class="kw">const</span> spawn = <span class="kw">await</span> client.<span class="fn">requestSpawn</span>(auth(token), {
+  projectId,
+  persona: <span class="fn">parsePersonaId</span>(<span class="str">"reviewer"</span>),
+  idempotencyKey: <span class="str">"manual-review-1"</span>,
+  initialTask: {
+    title: <span class="str">"Review the diff"</span>,
+    description: <span class="str">"Produce a review artifact for the pending change."</span>,
+    dependsOn: [upstreamTaskId],          <span class="comment">// authoritative on the created TaskRecord</span>
+    outputArtifacts: [{ name: <span class="str">"review"</span>, type: <span class="str">"review"</span>, required: <span class="kw">true</span> }],
+    inputArtifacts: [{
+      name: <span class="str">"src"</span>, type: <span class="str">"patch"</span>, required: <span class="kw">true</span>,
+      from: { taskId: upstreamTaskId, outputName: <span class="str">"plan"</span> },   <span class="comment">// bound by taskId+name, not type</span>
+    }],
+  },
+});
+
+<span class="comment">// 3) Wait for completion — getTaskResult is null until the task is terminal</span>
+<span class="kw">let</span> result = <span class="kw">null</span>;
+<span class="kw">while</span> (!result) {
+  <span class="kw">await</span> <span class="fn">sleep</span>(500);
+  result = <span class="kw">await</span> client.<span class="fn">getTaskResult</span>(taskIdFor(spawn));   <span class="comment">// or read via getTask(...)</span>
+}
+
+<span class="comment">// 4) Advance — release the specialist and move to the next task</span>
+<span class="kw">await</span> client.<span class="fn">requestRelease</span>(auth(token), { projectId, agentId: spawn.agentId });</code></pre>
+
+    <div class="callout note">
+      <span class="label">Why this is the real API</span>
+      The <code>apps/demo</code> harness uses the same <code>SocketBrokerClient</code> you would: it boots the broker,
+      authenticates with a fencing token, calls <code>requestSpawn</code> / <code>send</code> / <code>requestRelease</code>,
+      and demonstrates lease renewal and fencing. Copy its wiring and replace the scripted steps with your own decisions.
+    </div>
+  </section>
+
+  <!-- ============================================================= -->
+  <section id="status">
+    <h2>4. Build status — built vs deferred</h2>
+    <p>Accurate to the current repository state. Read the <span class="muted">workboard mismatch</span> note carefully.</p>
+
+    <table>
+      <thead>
+        <tr><th>Milestone</th><th>What it covers</th><th>State</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>M0</td>
+          <td>Architecture shell + thin vertical slice (in-memory fakes).</td>
+          <td><span class="status-done">Done</span></td>
+        </tr>
+        <tr>
+          <td>M1–M5</td>
+          <td>Broker control plane, lease + fencing, Unix socket, SQLite/WAL, agent lifecycle, message delivery, reconciliation, retry, run-result persistence.</td>
+          <td><span class="status-done">Done</span></td>
+        </tr>
+        <tr>
+          <td>M6R (incl. M6R-2..8)</td>
+          <td>Real Pi/cmux launch (M6R-2), structured <code>RunResult</code> (M6R-4), event subscriptions <code>subscribe(handler)</code> (M6R-5), cmux reconciliation (M6R-6), external runtime path (M6R-7), workspace attach (M6R-8).</td>
+          <td><span class="status-done">Done</span></td>
+        </tr>
+        <tr>
+          <td>M7-1 <span class="muted">(WB-0046)</span></td>
+          <td>Task-dependency contract: <code>TaskRecord.dependsOn?: TaskId[]</code> (defaults to <code>[]</code>) + <code>validateDependencyGraph</code> / <code>DependencyViolation</code> (all 7 invariants).</td>
+          <td><span class="status-coded">Coded</span></td>
+        </tr>
+        <tr>
+          <td>M7-2 <span class="muted">(WB-0047)</span></td>
+          <td>Artifact I/O declarations: <code>ArtifactOutputDeclaration</code> / <code>ArtifactInputDeclaration</code> (deterministic linkage by upstream <code>taskId + outputName + type</code>, <code>required</code> flag) on <code>TaskRecord</code>; carried on <code>SpawnRequest.initialTask</code>.</td>
+          <td><span class="status-coded">Coded</span></td>
+        </tr>
+        <tr>
+          <td>M7-3 <span class="muted">(WB-0048)</span></td>
+          <td><code>task.terminal</code> event — a single task-level terminal event emitted when a <code>TaskRecord</code> reaches its final state.</td>
+          <td><span class="status-todo">Not built</span></td>
+        </tr>
+        <tr>
+          <td>M7-4 <span class="muted">(WB-0049)</span></td>
+          <td><code>TaskReadinessEvaluator</code> — evaluates dependency + artifact readiness and persisted manual blocks.</td>
+          <td><span class="status-todo">Not built</span></td>
+        </tr>
+        <tr>
+          <td>M8</td>
+          <td>Automated pipeline scheduler / orchestrator that drives tasks without a human.</td>
+          <td><span class="status-defer">Deferred (V2+)</span></td>
+        </tr>
+        <tr>
+          <td>V1 deferred (§26)</td>
+          <td>Auto-merge and full autonomous pipelines.</td>
+          <td><span class="status-defer">Deferred</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout warn">
+      <span class="label">Workboard vs code mismatch (be aware)</span>
+      M7-1 (WB-0046) and M7-2 (WB-0047) are <strong>already coded</strong> in <code>packages/contracts</code>
+      (<code>dependency-graph.ts</code>, <code>artifacts.ts</code>, <code>tasks.ts</code>), but their workboard tickets
+      still show status <code>ready</code>. That is a tracking lag, not missing work — the contracts exist and are
+      exercised by tests. M7-3 (WB-0048) and M7-4 (WB-0049), by contrast, are genuinely not implemented yet.
+    </div>
+
+    <p class="muted">
+      Per blueprint §M7, Milestone 7 is deliberately <em>contracts only</em>: it adds task dependencies, artifact
+      declarations, and a task-completion event <em>shape</em>, but explicitly defers a full scheduler until
+      interactive orchestration is reliable. §26 confirms the V1 choices: no auto-merge, full pipelines deferred.
+    </p>
+  </section>
+
+  <!-- ============================================================= -->
+  <section id="cannot-yet">
+    <h2>5. What you cannot do yet</h2>
+    <p>To keep expectations honest, these capabilities are <strong>not</strong> available in the current build:</p>
+    <ul>
+      <li><strong>No <code>task.terminal</code> event (M7-3).</strong> Detect task completion via
+        <code>getTaskResult(taskId)</code> (null until terminal) or by watching <code>run.completed</code> through
+        <code>subscribe</code>. The <code>TaskTerminal</code> payload type is declared in <code>events.ts</code> but
+        not emitted.</li>
+      <li><strong>No automated pipeline scheduler (M8).</strong> There is no component that decides spawn order or
+        releases agents for you. A human must drive the loop (see §3), or you must write your own driver.</li>
+      <li><strong>No auto-merge / full autonomous pipelines.</strong> Per blueprint §26, V1 does not support
+        auto-merge, and full end-to-end pipelines are deferred to V2+.</li>
+      <li><strong>M7-4 readiness is not enforced automatically.</strong> The dependency-graph and artifact-declaration
+        <em>validators</em> exist and are pure, but the <code>TaskReadinessEvaluator</code> that gates start/completion
+        on <code>required</code> inputs/outputs and manual blocks is not built. Validation is structural only.</li>
+    </ul>
+  </section>
+
+  <!-- ============================================================= -->
+  <section id="sources">
+    <h2>6. Authoritative sources</h2>
+    <p class="muted">Link to these for the canonical, version-controlled truth. Relative paths are from the repo root.</p>
+    <div class="links-grid">
+      <a href="./README.md">README.md — commands (<code>demo</code> / <code>quality</code> / <code>test</code>) and architecture checks</a>
+      <a href="./multi-agent-orchestration-blueprint-v2-with-code-guidelines.md">Blueprint — architecture, §M7 (pipeline readiness), §26 (V1 decisions: auto-merge / full pipelines deferred)</a>
+      <a href="./apps/demo/src/main.ts">apps/demo/src/main.ts — manual-orchestrator template, <code>--live</code> flag, lease/fencing/recovery</a>
+      <a href="./packages/contracts/src/dependency-graph.ts">packages/contracts/src/dependency-graph.ts — <code>validateDependencyGraph</code>, <code>DependencyViolation</code> (M7-1)</a>
+      <a href="./packages/contracts/src/artifacts.ts">packages/contracts/src/artifacts.ts — <code>ArtifactOutputDeclaration</code> / <code>ArtifactInputDeclaration</code> (M7-2)</a>
+      <a href="./packages/contracts/src/ports/broker-client.ts">packages/contracts/src/ports/broker-client.ts — <code>requestSpawn</code> / <code>subscribe</code> / <code>getTaskResult</code> / <code>requestRelease</code></a>
+      <a href="./packages/contracts/src/events.ts">packages/contracts/src/events.ts — run-level events; <code>TaskTerminal</code> declared but M7-3 not emitted</a>
+      <a href="./packages/contracts/src/tasks.ts">packages/contracts/src/tasks.ts — <code>TaskRecord.dependsOn</code>, <code>isDependencySatisfied</code> (M7-1)</a>
+      <a href="./workboard/WB-0046">WB-0046 (M7-1 task-dependency contract) — coded, ticket shows <code>ready</code></a>
+      <a href="./workboard/WB-0047">WB-0047 (M7-2 artifact I/O declarations) — coded, ticket shows <code>ready</code></a>
+      <a href="./workboard/WB-0048">WB-0048 (M7-3 task.terminal event) — not built</a>
+      <a href="./workboard/WB-0049">WB-0049 (M7-4 TaskReadinessEvaluator) — not built</a>
+      <a href="./workboard/WB-0038">WB-0038…WB-0045 (M6R real-runtime set) — done</a>
+    </div>
+  </section>
+
+  <footer class="page">
+    <p>
+      This page is documentation only — no code changes are required to use it. It is a standalone HTML file with
+      inline CSS and no external dependencies; open it directly in a browser. Accuracy reflects the repository state
+      at the time of writing; when in doubt, trust the linked sources over this summary.
+    </p>
+  </footer>
+
+</div>
+</body>
+</html>

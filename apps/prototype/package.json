@@ -1,0 +1,24 @@
+{
+  "name": "ma2-prototype",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Side prototype: socket → identity → mailbox → spawn → deliver",
+  "keywords": ["pi-package"],
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "demo": "tsx src/demo.ts",
+    "build:extension": "tsup --config tsup.config.ts",
+    "build": "npm run build:extension"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/index.js",
+      "./dist/connector.js"
+    ]
+  },
+  "files": [
+    "dist",
+    "personas"
+  ]
+}

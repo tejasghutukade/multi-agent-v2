@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Broker Decomposition — What We Extracted</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --surface2: #243044;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #5b9fd4;
+      --accent2: #7c6cf0;
+      --ok: #3ecf8e;
+      --warn: #f0b429;
+      --bad: #f07178;
+      --radius: 10px;
+      --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", "SF Mono", Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.85rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.9rem;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topnav .crumb { color: var(--muted); }
+    header {
+      padding: 2rem 2rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #141c28 0%, var(--bg) 100%);
+    }
+    header h1 { font-size: 1.85rem; font-weight: 600; letter-spacing: -0.02em; }
+    header .subtitle { color: var(--muted); margin-top: 0.4rem; max-width: 56rem; }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+      margin-top: 1rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .meta code { color: var(--accent); font-family: var(--mono); font-size: 0.8rem; }
+    .layout {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      max-width: 92rem;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      nav.toc { display: none; }
+    }
+    nav.toc {
+      padding: 1.5rem 1rem 2rem 1.5rem;
+      border-right: 1px solid var(--border);
+      position: sticky;
+      top: 3rem;
+      align-self: start;
+      max-height: calc(100vh - 3rem);
+      overflow-y: auto;
+    }
+    nav.toc h2 {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+    nav.toc a {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 0.3rem 0;
+      border-left: 2px solid transparent;
+      padding-left: 0.6rem;
+      margin-left: -0.6rem;
+    }
+    nav.toc a:hover { color: var(--text); border-color: var(--accent); text-decoration: none; }
+    main { padding: 1.5rem 2rem 3rem; min-width: 0; }
+    section { margin-bottom: 2.5rem; scroll-margin-top: 4rem; }
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 { font-size: 1.05rem; margin: 1.25rem 0 0.5rem; color: var(--accent); }
+    h4 { font-size: 0.95rem; margin: 1rem 0 0.4rem; }
+    p, li { font-size: 0.95rem; }
+    p { margin-bottom: 0.75rem; }
+    ul, ol { margin: 0.5rem 0 1rem 1.25rem; }
+    li { margin-bottom: 0.35rem; }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      margin: 1rem 0;
+      font-size: 0.92rem;
+    }
+    .callout.warn { border-left: 3px solid var(--warn); }
+    .callout.ok { border-left: 3px solid var(--ok); }
+    .callout.bad { border-left: 3px solid var(--bad); }
+    .callout.info { border-left: 3px solid var(--accent); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+      margin: 1rem 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.55rem 0.7rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface2);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    code, pre {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      overflow-x: auto;
+      line-height: 1.45;
+      margin: 0.75rem 0 1rem;
+      color: #c5d0de;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .tag.ok { background: rgba(62,207,142,0.15); color: var(--ok); }
+    .tag.warn { background: rgba(240,180,41,0.15); color: var(--warn); }
+    .tag.bad { background: rgba(240,113,120,0.15); color: var(--bad); }
+    .tag.muted { background: rgba(139,156,179,0.12); color: var(--muted); }
+    .tag.accent { background: rgba(91,159,212,0.15); color: var(--accent); }
+    .progress-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 5px;
+      overflow: hidden;
+      background: var(--surface2);
+      margin: 1rem 0;
+    }
+    .progress-bar span { display: block; height: 100%; }
+    .progress-extracted { background: var(--ok); }
+    .progress-remaining { background: var(--muted); opacity: 0.35; }
+    .demo-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      margin: 0.75rem 0;
+    }
+    .demo-card h4 { margin-top: 0; color: var(--text); }
+    .demo-card .cmd {
+      display: block;
+      background: var(--surface2);
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      margin: 0.5rem 0;
+      font-size: 0.8rem;
+      color: #c5d0de;
+      overflow-x: auto;
+    }
+    .layer-stack {
+      display: grid;
+      gap: 0.5rem;
+      margin: 1rem 0;
+    }
+    .layer {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 0.75rem;
+      align-items: center;
+      padding: 0.65rem 0.85rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.9rem;
+    }
+    .layer .name { font-weight: 600; font-size: 0.85rem; }
+    .layer.extracted { border-left: 3px solid var(--ok); }
+    .layer.partial { border-left: 3px solid var(--warn); }
+    .layer.remaining { border-left: 3px solid var(--muted); opacity: 0.85; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <nav class="topnav">
+    <a href="index.html">← Architecture Index</a>
+    <span class="crumb">/</span>
+    <a href="broker.html">Broker</a>
+    <span class="crumb">/</span>
+    <strong>Decomposition Progress</strong>
+  </nav>
+
+  <header>
+    <h1>Broker Decomposition — What We Have vs What Remains</h1>
+    <p class="subtitle">
+      A living map of the piece-by-piece broker breakup. Shows what each demo proves,
+      what production code can be deleted once wired in, and what is still trapped inside
+      <code>broker.ts</code> (~2,276 lines) and <code>broker-server.ts</code> (~387 lines).
+    </p>
+    <div class="meta">
+      <span>Strategy: parallel build — originals kept until integration</span>
+      <span>Branch: <code>fix/pi-extension-production-ready</code></span>
+      <span>Updated: 2026-07-19</span>
+    </div>
+    <div class="progress-bar" title="Transport + identity + delivery extracted; domain logic remains">
+      <span class="progress-extracted" style="width:28%"></span>
+      <span class="progress-remaining" style="width:72%"></span>
+    </div>
+    <p style="font-size:0.82rem;color:var(--muted);margin-top:0.25rem">
+      ~28% of broker surface area has standalone replacements with demos/tests. The heavy domain core in <code>broker.ts</code> is untouched.
+    </p>
+  </header>
+
+  <div class="layout">
+    <nav class="toc">
+      <h2>On this page</h2>
+      <a href="#two-files">Two files, two jobs</a>
+      <a href="#extracted">What we extracted</a>
+      <a href="#demos">Demo inventory</a>
+      <a href="#can-remove">Safe to remove (after wiring)</a>
+      <a href="#still-in-server">Still in broker-server.ts</a>
+      <a href="#still-in-broker">Still in broker.ts</a>
+      <a href="#message-pipeline">Message pipeline split</a>
+      <a href="#next">Recommended next extractions</a>
+      <a href="#migrations">Migration docs</a>
+    </nav>
+
+    <main>
+      <section id="two-files">
+        <h2>Two files, two jobs</h2>
+        <p>
+          When people say "broker" they usually mean both layers. For decomposition purposes,
+          treat them separately:
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Role today</th>
+              <th>Extraction status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>broker-server.ts</code></td>
+              <td>Unix socket I/O, JSON-RPC dispatch, connection principals, live push, pending queue, event subscriptions</td>
+              <td><span class="tag warn">Mostly targeted</span> — identity + delivery have drop-in replacements</td>
+            </tr>
+            <tr>
+              <td><code>broker.ts</code></td>
+              <td>Domain logic: authorize, spawn, release, send policy, lifecycle, recovery, reconciler</td>
+              <td><span class="tag muted">Not started</span> — still the God object</td>
+            </tr>
+            <tr>
+              <td><code>broker-transport-unix/</code></td>
+              <td>Socket file lifecycle + JSON-RPC framing (<code>UnixSocketServer</code>)</td>
+              <td><span class="tag warn">Partial</span> — endpoint extracted, server not yet composed</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout info">
+          <strong>Important:</strong> All demos run <em>outside</em> the production broker path.
+          Nothing has been deleted from <code>broker-server.ts</code> or <code>broker.ts</code> yet.
+          Each migration doc ends with an <code>Xb</code> step: wire the new piece in, then delete the old inline code.
+        </div>
+
+        <pre>
+  Client (orchestrator / agent)
+         │
+         ▼
+  ┌──────────────────────────────────────────────────────────┐
+  │ 001 UnixSocketEndpoint     ← extracted, demo works       │
+  │    └─ UnixSocketServer     ← production, not refactored  │
+  ├──────────────────────────────────────────────────────────┤
+  │ 002 ConnectionIdentity     ← extracted, demo works       │
+  │ 003 LiveConnectionDirectory← extracted, demo works       │
+  │ 004 ClientMessageDelivery  ← extracted, demo works       │
+  │    └─ broker-server.ts     ← still has inline versions   │
+  ├──────────────────────────────────────────────────────────┤
+  │ broker.ts                  ← authorize · spawn · release │
+  │                            ← send policy · recovery      │
+  └──────────────────────────────────────────────────────────┘</pre>
+      </section>
+
+      <section id="extracted">
+        <h2>What we extracted (with contracts)</h2>
+        <p>Each slice has a port in <code>packages/contracts</code>, an implementation, tests, and a runnable demo.</p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Slice</th>
+              <th>Contract</th>
+              <th>Implementation</th>
+              <th>Replaces in production</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>001</td>
+              <td><strong>Unix socket endpoint</strong><br><span class="tag ok">Demo ready</span></td>
+              <td><code>ports/unix-socket-endpoint.ts</code></td>
+              <td><code>broker-transport-unix/node-unix-socket-endpoint.ts</code></td>
+              <td>Inline <code>unlinkSync</code> + <code>createServer</code> + <code>connect</code> in <code>UnixSocketServer</code> / <code>UnixSocketClient</code></td>
+            </tr>
+            <tr>
+              <td>002</td>
+              <td><strong>Connection identity</strong><br><span class="tag ok">Demo ready</span></td>
+              <td><code>ports/connection-identity.ts</code></td>
+              <td><code>infrastructure/connection-identity/*</code></td>
+              <td><code>broker-server.ts</code>: <code>ConnectionPrincipal</code>, <code>contexts</code> Map, <code>requireOrchestrator</code>, <code>principalForSend</code></td>
+            </tr>
+            <tr>
+              <td>003</td>
+              <td><strong>Live message delivery</strong><br><span class="tag ok">Demo ready</span></td>
+              <td><code>ports/message-delivery.ts</code></td>
+              <td><code>infrastructure/message-delivery/in-memory-*</code></td>
+              <td><code>broker-server.ts</code>: <code>liveSockets</code>, <code>pending</code>, <code>deliver</code>, <code>flushPending</code></td>
+            </tr>
+            <tr>
+              <td>003+</td>
+              <td><strong>Store-and-forward</strong><br><span class="tag ok">Demo ready</span></td>
+              <td><code>ports/message-repository.ts</code> (existing)</td>
+              <td><code>store-and-forward-delivery.ts</code></td>
+              <td>Durable offline delivery — uses production <code>MessageRepository</code>, not a demo mailbox</td>
+            </tr>
+            <tr>
+              <td>004</td>
+              <td><strong>Client message delivery service</strong><br><span class="tag ok">Demo ready</span></td>
+              <td><code>ports/client-message-delivery.ts</code></td>
+              <td><code>application/client-message-delivery-service.ts</code></td>
+              <td>Single API for connect → push owed / deliver → push-or-save. Composes 003 + storage.</td>
+            </tr>
+            <tr>
+              <td>wire</td>
+              <td><strong>AgentMessage wire format</strong><br><span class="tag ok">Tests ready</span></td>
+              <td><code>wire/agent-message-wire.ts</code></td>
+              <td><code>scripts/shared/demo-*-transport.ts</code></td>
+              <td>Same <code>AgentMessage</code> shape on socket, in storage, and in delivery — no ad-hoc demo types</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="demos">
+        <h2>Demo inventory — what each proves</h2>
+        <p>Run any of these without starting the real broker. They are self-contained proof that the extracted slice works.</p>
+
+        <div class="demo-card">
+          <h4>001 — Socket file only <span class="tag accent">socket:demo</span></h4>
+          <p>Creates a Unix socket, accepts connections, echoes bytes. No JSON-RPC, no identity, no messages.</p>
+          <code class="cmd">npm run socket:demo -- server /tmp/ma2-demo.sock</code>
+          <code class="cmd">npm run socket:demo -- client /tmp/ma2-demo.sock hello</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>002 — Identity presentation <span class="tag accent">identity:demo</span></h4>
+          <p>Client sends <code>present_identity</code>. Server validates and prints identity. Client stays connected. No broker RPC method names.</p>
+          <code class="cmd">npm run identity:demo -- server /tmp/ma2-identity.sock</code>
+          <code class="cmd">npm run identity:demo -- client orchestrator /tmp/ma2-identity.sock</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>003 — Live delivery (both online) <span class="tag accent">message:demo</span></h4>
+          <p>Orchestrator + agent authenticate, orchestrator sends full <code>AgentMessage</code>, agent receives and replies. Uses in-memory queue (not durable storage).</p>
+          <code class="cmd">npm run message:demo -- server /tmp/ma2-message.sock</code>
+          <code class="cmd">npm run message:demo -- client agent /tmp/ma2-message.sock</code>
+          <code class="cmd">npm run message:demo -- client orchestrator /tmp/ma2-message.sock "Do the review"</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>003+ — Store-and-forward (offline recipient) <span class="tag accent">mailbox:demo</span></h4>
+          <p>Orchestrator sends while agent is offline. Message saved via <code>MessageRepository</code>. Agent connects → message pushed automatically.</p>
+          <code class="cmd">npm run mailbox:demo -- server /tmp/ma2-mailbox.sock</code>
+          <code class="cmd">npm run mailbox:demo -- client orchestrator /tmp/ma2-mailbox.sock "Waiting for you"</code>
+          <code class="cmd">npm run mailbox:demo -- client agent /tmp/ma2-mailbox.sock</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>004 — Unified delivery service <span class="tag accent">delivery:demo</span></h4>
+          <p>Same offline-then-push flow, but through <code>BrokerClientMessageDeliveryService</code> — the single API BrokerServer will call.</p>
+          <code class="cmd">npm run delivery:demo -- server /tmp/ma2-delivery.sock</code>
+          <code class="cmd">npm run delivery:demo -- client orchestrator /tmp/ma2-delivery.sock "Message waiting for you"</code>
+          <code class="cmd">npm run delivery:demo -- client agent /tmp/ma2-delivery.sock</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>Storage contract test <span class="tag accent">message-repo:test</span></h4>
+          <p>Self-contained test: save message via <code>MessageRepository</code>, retrieve unacknowledged, verify store-and-forward contract.</p>
+          <code class="cmd">npm run message-repo:test</code>
+        </div>
+
+        <div class="demo-card">
+          <h4>Wire format test <span class="tag accent">message-wire:test</span></h4>
+          <p>Serialize/parse <code>AgentMessage</code> notifications and send requests on the wire.</p>
+          <code class="cmd">npm run message-wire:test</code>
+        </div>
+      </section>
+
+      <section id="can-remove">
+        <h2>What you can get rid of (after wiring)</h2>
+        <p>None of this is deleted yet. Once the <code>Xb</code> integration step is done and tests pass, delete the listed production code.</p>
+
+        <h3>From <code>broker-server.ts</code> (~130 lines removable)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Delete</th>
+              <th>Replace with</th>
+              <th>Triggered by demo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>ConnectionPrincipal</code> type, <code>contexts</code> Map</td>
+              <td><code>ConnectionIdentityRegistry</code> + <code>SocketConnectionBridge</code></td>
+              <td><code>identity:demo</code></td>
+            </tr>
+            <tr>
+              <td><code>requireOrchestrator()</code>, <code>principalForSend()</code></td>
+              <td><code>ConnectionMethodGuard</code> + registry lookups</td>
+              <td><code>identity:demo</code></td>
+            </tr>
+            <tr>
+              <td><code>liveSockets</code>, <code>socketToAgent</code>, <code>pending</code></td>
+              <td><code>BrokerClientMessageDeliveryService</code></td>
+              <td><code>delivery:demo</code></td>
+            </tr>
+            <tr>
+              <td><code>deliver()</code>, <code>enqueuePending()</code>, <code>flushPending()</code></td>
+              <td><code>deliveryService.deliver()</code> + <code>onClientConnected()</code></td>
+              <td><code>delivery:demo</code></td>
+            </tr>
+            <tr>
+              <td>Principal binding in <code>authenticate</code> / <code>register</code> / <code>reconnect</code></td>
+              <td><code>registry.bind()</code> + <code>deliveryService.onClientConnected()</code></td>
+              <td>002 + 004 demos</td>
+            </tr>
+            <tr>
+              <td>Disconnect cleanup of live socket maps</td>
+              <td><code>deliveryService.onClientDisconnected()</code> + <code>bridge.release()</code></td>
+              <td>002 + 004 demos</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>From <code>broker-transport-unix/</code></h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Delete</th>
+              <th>Replace with</th>
+              <th>Triggered by demo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Duplicate socket bind/unlink in <code>unix-socket-server.ts</code></td>
+              <td><code>NodeUnixSocketEndpoint</code> composed internally</td>
+              <td><code>socket:demo</code></td>
+            </tr>
+            <tr>
+              <td>Duplicate connect logic in <code>unix-socket-client.ts</code></td>
+              <td><code>NodeUnixSocketEndpointClient</code></td>
+              <td><code>socket:demo</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>From <code>broker.ts</code> (small change only)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Change</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>setDeliverySink()</code> callback pattern</td>
+              <td>Stays for now. Broker still calls <code>this.deliverySink?.(outbound)</code> after <code>send()</code> persists. BrokerServer wires the sink to <code>ClientMessageDeliveryService.deliver()</code> instead of inline <code>deliver()</code>. The callback itself can be removed later when delivery is injected directly.</td>
+            </tr>
+            <tr>
+              <td><code>send()</code> authorization block (~260 lines)</td>
+              <td><span class="tag muted">Not extracted yet</span> — control-plane policy, specialist messaging, reply routing all stay in broker.ts</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="callout ok">
+          <strong>After 002b + 004b integration:</strong> <code>broker-server.ts</code> shrinks from ~387 lines to roughly ~250 lines — mostly JSON-RPC dispatch + event subscriptions. It becomes a thin adapter that composes extracted services.
+        </div>
+      </section>
+
+      <section id="still-in-server">
+        <h2>Still in broker-server.ts (not yet extracted)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Responsibility</th>
+              <th>Lines / methods</th>
+              <th>Extractable?</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>JSON-RPC dispatch (<code>invoke</code> switch on 25+ methods)</td>
+              <td>~150 lines</td>
+              <td><span class="tag muted">Keep</span> — this is the transport adapter's job</td>
+            </tr>
+            <tr>
+              <td>Event subscription push (<code>subscribe</code> / <code>unsubscribe</code>)</td>
+              <td>~30 lines</td>
+              <td><span class="tag warn">Future</span> — could become <code>EventSubscriptionService</code></td>
+            </tr>
+            <tr>
+              <td>Agent bind retry logic (<code>bindAgent</code> — starting → connecting → ready)</td>
+              <td>~30 lines</td>
+              <td><span class="tag warn">Future</span> — belongs with registration/lifecycle, not transport</td>
+            </tr>
+            <tr>
+              <td>Inline identity + delivery (duplicate of demos)</td>
+              <td>~130 lines</td>
+              <td><span class="tag ok">Ready to delete</span> — replacements exist, need wiring</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="still-in-broker">
+        <h2>Still in broker.ts — the heavy core (~2,276 lines)</h2>
+        <p>None of this has been extracted yet. This is what makes broker.ts a God object.</p>
+
+        <div class="layer-stack">
+          <div class="layer remaining">
+            <div class="name">Identity &amp; connection</div>
+            <div><code>authenticate</code>, <code>register</code>, <code>heartbeat</code>, <code>disconnect</code>, <code>reconnect</code> — registry updates, connection supersession, settle semantics</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Lease &amp; fencing</div>
+            <div><code>acquireOrchestratorLease</code>, <code>requireFencing</code> — split-brain prevention on every privileged command</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Send authorization</div>
+            <div><code>send</code> + <code>authorizeControlMessage</code>, <code>authorizeSpecialistMessage</code>, <code>authorizeReplyRouting</code> — ~260 lines of policy gates before persistence</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Spawn workflow</div>
+            <div><code>requestSpawn</code> — compensated transaction: workspace → surface → runtime → registry → initial task (~240 lines)</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Release workflow</div>
+            <div><code>requestRelease</code> — graceful vs immediate, artifact verification, workspace preserve/release (~380 lines)</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Run results &amp; artifacts</div>
+            <div><code>publishRunResult</code>, <code>registerArtifact</code>, artifact verification, task/run binding</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Recovery &amp; reconciliation</div>
+            <div><code>reconcile</code>, <code>recover</code>, <code>retryOrphanedTasks</code>, <code>ReconcilerImpl</code> composition</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Lifecycle ingestion</div>
+            <div><code>ingestLifecycle</code> — structured lifecycle events from connectors into state machines</div>
+          </div>
+          <div class="layer remaining">
+            <div class="name">Read APIs</div>
+            <div><code>listAgents</code>, <code>getTask</code>, <code>getRun</code>, <code>getSpawn</code>, <code>getEvents</code>, <code>getMessage</code>, etc.</div>
+          </div>
+          <div class="layer partial">
+            <div class="name">Message persistence</div>
+            <div>Delegated to <code>MessageBroker</code> port via <code>deps.broker.send()</code> — broker.ts does not store inline, but still owns authorization before calling it</div>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Method group</th>
+              <th>Approx. size</th>
+              <th>Extraction difficulty</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>send()</code> + private auth helpers</td>
+              <td>~260 lines</td>
+              <td><span class="tag warn">Medium</span></td>
+              <td>Natural next target after server wiring — becomes <code>MessageAuthorizationService</code></td>
+            </tr>
+            <tr>
+              <td><code>requestSpawn()</code></td>
+              <td>~240 lines</td>
+              <td><span class="tag bad">Hard</span></td>
+              <td>Compensating transaction across 4 ports — needs <code>SpawnWorkflow</code> application service</td>
+            </tr>
+            <tr>
+              <td><code>requestRelease()</code></td>
+              <td>~380 lines</td>
+              <td><span class="tag bad">Hard</span></td>
+              <td>Graceful drain, artifact gates, workspace modes — <code>ReleaseWorkflow</code></td>
+            </tr>
+            <tr>
+              <td><code>reconcile</code> / <code>recover</code> / <code>retryOrphaned</code></td>
+              <td>~200 lines</td>
+              <td><span class="tag warn">Medium</span></td>
+              <td>Already has <code>ReconcilerImpl</code> — broker.ts is mostly orchestration glue</td>
+            </tr>
+            <tr>
+              <td>Connection lifecycle (<code>register</code>, <code>reconnect</code>, etc.)</td>
+              <td>~200 lines</td>
+              <td><span class="tag warn">Medium</span></td>
+              <td>Uses domain state machines — extract as <code>AgentConnectionService</code></td>
+            </tr>
+            <tr>
+              <td>Read/query methods</td>
+              <td>~100 lines</td>
+              <td><span class="tag ok">Easy</span></td>
+              <td>Thin pass-through to repos — low value to extract alone</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="message-pipeline">
+        <h2>Message pipeline — who owns what</h2>
+        <p>The demos proved each stage independently. In production these stages still run inside broker code:</p>
+        <pre>
+  Client sends AgentMessage over socket
+         │
+         ▼
+  ┌─────────────────────────────────────────┐
+  │ 1. Accept on socket          │ 001 ✅   │  UnixSocketEndpoint (demo)
+  │ 2. Know who sent it          │ 002 ✅   │  ConnectionIdentity (demo)
+  │ 3. Authorize the send        │ ❌       │  broker.ts send() — NOT extracted
+  │ 4. Persist to MessageRepo    │ ✅       │  MessageBroker port (existing)
+  │ 5. Push or save for offline  │ 004 ✅   │  ClientMessageDelivery (demo)
+  │ 6. Same AgentMessage on wire │ wire ✅  │  agent-message-wire.ts
+  └─────────────────────────────────────────┘</pre>
+
+        <div class="callout warn">
+          <strong>broker.ts sits in the middle (step 3).</strong> It decides whether a message is allowed,
+          stamps reply routing, normalizes outbound shape, persists via <code>deps.broker.send()</code>,
+          then fires <code>deliverySink</code>. Steps 1, 2, 5, 6 have replacements. Step 3 is the next
+          domain extraction after wiring 002b + 004b into BrokerServer.
+        </div>
+      </section>
+
+      <section id="next">
+        <h2>Recommended next extractions (in order)</h2>
+
+        <h3>Immediate — wire what we have (no new concepts)</h3>
+        <ol>
+          <li>
+            <strong>001b:</strong> Refactor <code>UnixSocketServer</code> to compose <code>NodeUnixSocketEndpoint</code>.
+            Delete duplicate bind/unlink. BrokerServer unchanged.
+          </li>
+          <li>
+            <strong>002b:</strong> Wire <code>ConnectionIdentityRegistry</code> + <code>ConnectionMethodGuard</code>
+            into <code>BrokerServer</code>. Delete inline <code>contexts</code>, <code>requireOrchestrator</code>,
+            <code>principalForSend</code>.
+          </li>
+          <li>
+            <strong>004b:</strong> Wire <code>BrokerClientMessageDeliveryService</code> into <code>BrokerServer</code>.
+            Delete <code>liveSockets</code>, <code>pending</code>, <code>deliver</code>, <code>flushPending</code>.
+            Point <code>setDeliverySink</code> at <code>deliveryService.deliver()</code>.
+          </li>
+        </ol>
+
+        <h3>Next new slice — message authorization from broker.ts</h3>
+        <ol start="4">
+          <li>
+            <strong>005 (proposed):</strong> Extract <code>send()</code> authorization into
+            <code>MessageAuthorizationService</code> — control-plane policy, specialist messaging policy,
+            reply routing validation. <code>broker.ts</code> becomes: authorize → persist → deliver.
+            Contract: <code>ports/message-authorization.ts</code>.
+          </li>
+        </ol>
+
+        <h3>Later — large workflow extractions</h3>
+        <ol start="5">
+          <li><strong>006:</strong> <code>SpawnWorkflow</code> — compensated spawn transaction out of <code>requestSpawn</code></li>
+          <li><strong>007:</strong> <code>ReleaseWorkflow</code> — graceful/immediate release out of <code>requestRelease</code></li>
+          <li><strong>008:</strong> <code>AgentConnectionService</code> — register/heartbeat/disconnect/reconnect lifecycle</li>
+          <li><strong>009:</strong> <code>EventSubscriptionService</code> — push system events to subscriber sockets</li>
+        </ol>
+
+        <div class="callout info">
+          <strong>Suggested focus:</strong> Do 001b → 002b → 004b first. That removes ~160 lines of duplicate
+          transport code and proves the parallel build works in production. Then attack
+          <code>send()</code> authorization (005) — it's the biggest remaining chunk inside the message path
+          and directly follows what the demos already established.
+        </div>
+      </section>
+
+      <section id="migrations">
+        <h2>Migration docs</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Doc</th>
+              <th>Status</th>
+              <th>Integration step</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><a href="migrations/001-unix-socket-endpoint.md">001 — Unix Socket Endpoint</a></td>
+              <td><span class="tag warn">Demo done</span></td>
+              <td>001b — compose into UnixSocketServer</td>
+            </tr>
+            <tr>
+              <td><a href="migrations/002-connection-identity.md">002 — Connection Identity</a></td>
+              <td><span class="tag warn">Demo done</span></td>
+              <td>002b — wire into BrokerServer</td>
+            </tr>
+            <tr>
+              <td><a href="migrations/003-message-delivery.md">003 — Message Delivery</a></td>
+              <td><span class="tag warn">Demo done</span></td>
+              <td>Superseded by 004 for BrokerServer wiring</td>
+            </tr>
+            <tr>
+              <td><a href="migrations/004-client-message-delivery-service.md">004 — Client Message Delivery</a></td>
+              <td><span class="tag warn">Demo done</span></td>
+              <td>004b — wire into BrokerServer</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <a href="index.html">Architecture Index</a> ·
+    <a href="broker.html">Broker Deep Dive</a> ·
+    Branch: fix/pi-extension-production-ready
+  </footer>
+</body>
+</html>

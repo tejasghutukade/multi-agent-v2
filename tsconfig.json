@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@contracts/*": ["packages/contracts/src/*"],
+      "@broker-core/*": ["packages/broker-core/src/*"],
+      "@broker/persistence-sqlite": ["packages/persistence-sqlite/src"],
+      "@broker/persistence-sqlite/*": ["packages/persistence-sqlite/src/*"],
+      "@broker/broker-transport-unix": ["packages/broker-transport-unix/src"],
+      "@broker/broker-transport-unix/*": ["packages/broker-transport-unix/src/*"],
+      "@broker/runtime": ["packages/runtime/src"],
+      "@broker/runtime/*": ["packages/runtime/src/*"],
+      "@broker/cmux": ["packages/cmux/src"],
+      "@broker/cmux/*": ["packages/cmux/src/*"]
+    }
+  },
+  "include": ["packages/**/*.ts", "apps/**/*.ts", "scripts/**/*.mjs"]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@broker-core/composition": "*",
+    "@broker-core/application": "*",
+    "@contracts/ids": "*",
+    "@contracts/messages": "*",
+    "@contracts/persona": "*"
+  }
+}

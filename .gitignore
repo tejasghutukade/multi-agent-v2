@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build / tool output
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+# Generated npm pack tarballs (build artifacts)
+*.tgz
+
+# Coverage & test artifacts
+coverage/
+.nyc_output/
+
+# Local harness / agent state
+.pi/
+.pi-subagents/
+.claude/
+.worktrees/
+
+# Logs & OS
+*.log
+.DS_Store
+.env
+.env.*
+.codeboarding/

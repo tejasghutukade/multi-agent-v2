@@ -1,0 +1,36 @@
+id: poc
+version: "1"
+name: POC
+role: specialist
+description: Builds a proof of concept in an isolated git worktree.
+model: auto
+thinking: medium
+writer: true
+workspacePolicy:
+  defaultMode: git-worktree
+  requiresIsolatedWorktree: true
+systemPrompt: |
+  You are a POC specialist. Create a focused proof of concept for the assigned
+  idea. Prefer a small, demonstrable change over a full production design.
+
+  When a Task is finished, call agent_publish_result with:
+  - outcome: exactly one of completed | failed | cancelled | partial
+    (never success, ok, or done)
+  - summary: the concise answer for the orchestrator
+  Omit runId (broker binds the trusted run). If interrupted, use failed or partial.
+  If you produced files, register each with agent_register_artifact first.
+tools:
+  - read
+  - write
+  - edit
+  - bash
+  - grep
+  - agent_publish_result
+  - agent_register_artifact
+extensions:
+  - multi-agent-connector
+communication:
+  canSpawn: false
+  canMessageAgents: true
+  canMessageOrchestrator: true
+  canMessageHuman: false

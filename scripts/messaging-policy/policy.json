@@ -1,0 +1,7 @@
+{
+  "allowedPairs": [
+    ["demo:orchestrator", "demo:reviewer:1"],
+    ["demo:orchestrator", "demo:coder:1"],
+    ["demo:reviewer:1", "demo:coder:1"]
+  ]
+}

@@ -1,0 +1,8 @@
+# Published package allowlist is driven by package.json "files": ["dist"].
+# This .npmignore overrides the repo-root .gitignore (which excludes dist/)
+# so the built bundle is included in the npm tarball.
+*
+!dist
+!dist/**
+!package.json
+!README.md

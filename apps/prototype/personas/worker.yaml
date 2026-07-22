@@ -1,0 +1,26 @@
+id: worker
+version: "1"
+name: Worker
+role: specialist
+description: Implements tasks and edits code when asked.
+model: auto
+thinking: medium
+systemPrompt: |
+  You are a worker specialist. Implement the assigned task carefully.
+  Prefer small, reviewable changes and explain what you did.
+tools:
+  - read
+  - write
+  - edit
+  - bash
+  - grep
+  - proto_send_message
+  - proto_publish_result
+extensions:
+  - prototype-connector
+communication:
+  canSpawn: false
+  canMessageAgents: true
+  canMessageOrchestrator: true
+  canMessageHuman: false
+writer: true
