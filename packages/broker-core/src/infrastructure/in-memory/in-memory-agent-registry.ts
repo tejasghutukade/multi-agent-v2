@@ -1,6 +1,6 @@
 import type { AgentFilter, AgentRecord, AgentStatus } from "@contracts/agents";
 import type { RunStatus } from "@contracts/runs";
-import type { AgentId, ConnectionId } from "@contracts/ids";
+import type { AgentId, ConnectionId, RunId } from "@contracts/ids";
 import type { AgentRegistry } from "@contracts/ports/agent-registry";
 import { AgentAlreadyRegisteredError, AgentNotFoundError } from "@contracts/errors";
 import type { Clock } from "@contracts/ports/clock";
@@ -44,6 +44,16 @@ export class InMemoryAgentRegistry implements AgentRegistry {
       throw new AgentNotFoundError(agentId);
     }
     existing.runStatus = status;
+    existing.updatedAt = this.clock.now();
+  }
+
+  async setActiveRunId(agentId: AgentId, runId: RunId | null): Promise<void> {
+    const existing = this.agents.get(agentId);
+    if (!existing) {
+      throw new AgentNotFoundError(agentId);
+    }
+    existing.activeRunId = runId;
+    existing.runStatus = null;
     existing.updatedAt = this.clock.now();
   }
 

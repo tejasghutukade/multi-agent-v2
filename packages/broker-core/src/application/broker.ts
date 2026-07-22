@@ -106,6 +106,10 @@ import { BrokerAgentMessagingPolicy } from "./agent-messaging-policy";
 import { AgentRegistrationService } from "./agent-registration-service";
 import { BrokerControlPlanePolicy } from "./control-plane-policy";
 import { buildInitialTaskRecord } from "../infrastructure/task/materialize-initial-task";
+import {
+  mintFollowUpRunId,
+  shouldMintFollowUpRun,
+} from "../infrastructure/task/materialize-follow-up-run";
 import { mapLifecycleEvent, type StructuredLifecycleEvent } from "./lifecycle-event-mapper";
 import { isWritableWorkspaceMode } from "@contracts/workspace-exclusivity";
 import type {
@@ -521,6 +525,7 @@ export class Broker implements BrokerClient {
     let outbound = message;
     if (recipient) {
       outbound = normalizeOutboundMessage(message, recipient.status);
+      await this.maybeMintFollowUpRun(recipient);
     }
     const receipt = await this.deps.broker.send(outbound);
     // Duplicate idempotency keys must not re-push (at-least-once ≠ twice-before-ack).
@@ -1835,6 +1840,34 @@ export class Broker implements BrokerClient {
   private async runStatusOf(agentId: AgentId): Promise<RunStatus | null> {
     const record = await this.deps.registry.get(agentId);
     return record?.runStatus ?? null;
+  }
+
+  /**
+   * KTD6 / R10: when a send targets an idle persistent agent whose current run
+   * already has a published result, mint a fresh activeRunId so a follow-up
+   * publish can succeed (one-result-per-run invariant).
+   */
+  private async maybeMintFollowUpRun(recipient: AgentRecord): Promise<void> {
+    if (!recipient.activeRunId || !this.deps.runResults) return;
+    const existingResult = await this.deps.runResults.getByRunId(recipient.activeRunId);
+    if (
+      !shouldMintFollowUpRun({
+        status: recipient.status,
+        persistent: recipient.persistent,
+        activeRunId: recipient.activeRunId,
+        existingResult,
+      })
+    ) {
+      return;
+    }
+    const newRunId = mintFollowUpRunId((prefix) => this.deps.ids.generate(prefix));
+    await this.deps.registry.setActiveRunId(recipient.agentId, newRunId);
+    this.deps.audit.record(
+      this.makeEvent(recipient.projectId, recipient.agentId, EventType.RunStarted, {
+        runId: newRunId,
+        taskId: recipient.activeTaskId,
+      }),
+    );
   }
 
   /** Validate the agent-supplied outcome against the generic core enum (AC-5). */

@@ -38,4 +38,5 @@ export * from "./infrastructure/persona/yaml-persona-manager";
 export * from "./infrastructure/persona/persona-launch-config";
 export * from "./infrastructure/task/repository-task-manager";
 export * from "./infrastructure/task/materialize-initial-task";
+export * from "./infrastructure/task/materialize-follow-up-run";
 export * from "./composition/composition-root";

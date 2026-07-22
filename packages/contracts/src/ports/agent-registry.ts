@@ -1,6 +1,6 @@
 import type { AgentFilter, AgentRecord, AgentStatus } from "../agents";
 import type { RunStatus } from "../runs";
-import type { AgentId, ConnectionId } from "../ids";
+import type { AgentId, ConnectionId, RunId } from "../ids";
 
 export interface AgentRegistry {
   register(agent: AgentRecord): Promise<void>;
@@ -8,6 +8,11 @@ export interface AgentRegistry {
   updateStatus(agentId: AgentId, status: AgentStatus): Promise<void>;
   /** Mark the outcome status of an agent's active run (e.g. `aborted`/`lost` on forced release). */
   updateRunStatus(agentId: AgentId, status: RunStatus): Promise<void>;
+  /**
+   * Bind a new active run on an existing agent (e.g. follow-up run mint after
+   * an idle persistent specialist already published). Clears prior runStatus.
+   */
+  setActiveRunId(agentId: AgentId, runId: RunId | null): Promise<void>;
   heartbeat(agentId: AgentId, connectionId: ConnectionId): Promise<void>;
   remove(agentId: AgentId): Promise<void>;
   list(filter?: AgentFilter): Promise<AgentRecord[]>;
