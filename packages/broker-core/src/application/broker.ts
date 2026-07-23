@@ -6,7 +6,6 @@ import {
   parseAgentId,
   parseMessageId,
   parsePersonaId,
-  parseRunId,
   parseSessionId,
   parseSurfaceId,
   parseTaskId,
@@ -106,6 +105,10 @@ import { BrokerAgentMessagingPolicy } from "./agent-messaging-policy";
 import { AgentRegistrationService } from "./agent-registration-service";
 import { BrokerControlPlanePolicy } from "./control-plane-policy";
 import { buildInitialTaskRecord } from "../infrastructure/task/materialize-initial-task";
+import {
+  mintRunId,
+  shouldMintFollowUpRun,
+} from "../infrastructure/task/materialize-follow-up-run";
 import { mapLifecycleEvent, type StructuredLifecycleEvent } from "./lifecycle-event-mapper";
 import { isWritableWorkspaceMode } from "@contracts/workspace-exclusivity";
 import type {
@@ -172,7 +175,8 @@ function spawnRequestEqual(a: SpawnRequestRecord, b: SpawnRequestRecord): boolea
     a.agentId === b.agentId &&
     a.persona === b.persona &&
     a.taskId === b.taskId &&
-    a.workspaceMode === b.workspaceMode
+    a.workspaceMode === b.workspaceMode &&
+    JSON.stringify(a.externalReference ?? null) === JSON.stringify(b.externalReference ?? null)
   );
 }
 
@@ -521,6 +525,7 @@ export class Broker implements BrokerClient {
     let outbound = message;
     if (recipient) {
       outbound = normalizeOutboundMessage(message, recipient.status);
+      await this.maybeMintFollowUpRun(recipient);
     }
     const receipt = await this.deps.broker.send(outbound);
     // Duplicate idempotency keys must not re-push (at-least-once ≠ twice-before-ack).
@@ -712,7 +717,7 @@ export class Broker implements BrokerClient {
       taskId: spawn.taskId,
       runId: record?.activeRunId ?? null,
       idempotencyKey: spawn.idempotencyKey,
-      externalRef: null,
+      externalRef: spawn.externalReference ?? null,
     };
   }
 
@@ -942,6 +947,7 @@ export class Broker implements BrokerClient {
       taskId: request.taskId ?? null,
       workspaceMode: request.workspaceMode ?? null,
       createdAt: this.deps.clock.now(),
+      ...(request.externalReference ? { externalReference: request.externalReference } : {}),
     };
 
     // Durable idempotency (survives restarts via spawn_keys).
@@ -977,6 +983,7 @@ export class Broker implements BrokerClient {
     try {
       const project = await this.deps.projects.get(request.projectId);
       const taskId = request.taskId ?? parseTaskId(`task-${this.deps.ids.generate("t")}`);
+      await this.deps.spawnRequests.bindTaskId(request.idempotencyKey, taskId);
       const workspace = request.attachWorkspaceId
         ? // Reuse a preserved workspace (mode + path derived from it).
           await this.deps.workspaces.attach({
@@ -1106,7 +1113,7 @@ export class Broker implements BrokerClient {
         activeRunId:
           request.activeRunId ??
           (request.initialTask && !request.taskId
-            ? parseRunId(`run-${this.deps.ids.generate("r")}`)
+            ? mintRunId((prefix) => this.deps.ids.generate(prefix))
             : null),
         persistent: request.persistent ?? false,
         ...(standing ? { standingInstructions: standing } : {}),
@@ -1837,6 +1844,41 @@ export class Broker implements BrokerClient {
     return record?.runStatus ?? null;
   }
 
+  /**
+   * When a send targets an idle persistent agent whose current run already has
+   * a published result, mint a fresh activeRunId so a follow-up publish can
+   * succeed (one-result-per-run invariant).
+   */
+  private async maybeMintFollowUpRun(recipient: AgentRecord): Promise<void> {
+    if (
+      !recipient.activeRunId ||
+      !this.deps.runResults ||
+      recipient.status !== "idle" ||
+      !recipient.persistent
+    ) {
+      return;
+    }
+    const existingResult = await this.deps.runResults.getByRunId(recipient.activeRunId);
+    if (
+      !shouldMintFollowUpRun({
+        status: recipient.status,
+        persistent: recipient.persistent,
+        activeRunId: recipient.activeRunId,
+        existingResult,
+      })
+    ) {
+      return;
+    }
+    const newRunId = mintRunId((prefix) => this.deps.ids.generate(prefix));
+    await this.deps.registry.setActiveRunId(recipient.agentId, newRunId);
+    this.deps.audit.record(
+      this.makeEvent(recipient.projectId, recipient.agentId, EventType.RunStarted, {
+        runId: newRunId,
+        taskId: recipient.activeTaskId,
+      }),
+    );
+  }
+
   /** Validate the agent-supplied outcome against the generic core enum (AC-5). */
   private validateOutcome(outcome: RunOutcome): RunOutcome {
     if (!RUN_OUTCOMES.has(outcome)) {
@@ -2029,6 +2071,29 @@ export class Broker implements BrokerClient {
         status: "ready",
       });
     }
+    const textLines = [
+      `[Run result from ${result.agentId}]`,
+      `outcome: ${result.outcome}`,
+      `summary: ${result.summary}`,
+      `taskId: ${result.taskId}`,
+      `runId: ${result.runId}`,
+    ];
+    const metadata: Record<string, unknown> = {
+      kind: "run_result_notify",
+      outcome: result.outcome,
+      summary: result.summary,
+      taskId: String(result.taskId),
+      runId: String(result.runId),
+      agentId: String(result.agentId),
+    };
+    if (result.artifactIds.length > 0) {
+      textLines.push(`artifactIds: ${JSON.stringify(result.artifactIds)}`);
+      metadata.artifactIds = result.artifactIds;
+    }
+    if (result.data !== undefined) {
+      textLines.push(`data: ${JSON.stringify(result.data)}`);
+      metadata.data = result.data;
+    }
     const message: AgentMessage = {
       schemaVersion: 1,
       messageId: parseMessageId(this.deps.ids.generate("msg")),
@@ -2044,21 +2109,8 @@ export class Broker implements BrokerClient {
       urgency: "normal",
       expectsReply: false,
       body: {
-        text: [
-          `[Run result from ${result.agentId}]`,
-          `outcome: ${result.outcome}`,
-          `summary: ${result.summary}`,
-          `taskId: ${result.taskId}`,
-          `runId: ${result.runId}`,
-        ].join("\n"),
-        metadata: {
-          kind: "run_result_notify",
-          outcome: result.outcome,
-          summary: result.summary,
-          taskId: String(result.taskId),
-          runId: String(result.runId),
-          agentId: String(result.agentId),
-        },
+        text: textLines.join("\n"),
+        metadata,
       },
       createdAt: this.deps.clock.now(),
     };
@@ -2138,6 +2190,9 @@ export class Broker implements BrokerClient {
           ? results[results.length - 1]
           : null;
     const runIds = results.map((r) => r.runId);
+    const spawn =
+      (await this.deps.spawnRequests.findByTaskId(params.taskId)) ??
+      (task.idempotencyKey ? await this.deps.spawnRequests.find(task.idempotencyKey) : null);
     this.deps.audit.record(
       this.makeEvent(
         task.projectId,
@@ -2152,6 +2207,9 @@ export class Broker implements BrokerClient {
             artifactIds: finalResult ? (finalResult.artifactIds as ArtifactId[]) : [],
             runIds,
             ...(finalResult ? { finalRunId: finalResult.runId } : {}),
+            ...(spawn?.externalReference
+              ? { externalReference: spawn.externalReference }
+              : {}),
           }),
           // `task.terminal` rides on the SystemEvent envelope; include the task's
           // project for envelope filtering parity with other events.

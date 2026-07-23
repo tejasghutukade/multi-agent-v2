@@ -86,6 +86,16 @@ describe.each(factories)("SpawnRequestRepository (%s)", (_name, create) => {
     await repo.reserve(makeRecord("k1", { taskId: null }));
     expect(await repo.findByTaskId(parseTaskId("task-7"))).toBeNull();
   });
+
+  it("bindTaskId updates spawn_keys so findByTaskId resolves", async () => {
+    const repo = create();
+    await repo.reserve(makeRecord("k1", { taskId: null }));
+    expect(await repo.findByTaskId(parseTaskId("task-7"))).toBeNull();
+    await repo.bindTaskId("k1", parseTaskId("task-7"));
+    const found = await repo.findByTaskId(parseTaskId("task-7"));
+    expect(found?.idempotencyKey).toBe("k1");
+    expect(found?.taskId).toBe(parseTaskId("task-7"));
+  });
 });
 
 describe("SpawnRequestRepository durability (sqlite)", () => {
@@ -106,5 +116,24 @@ describe("SpawnRequestRepository durability (sqlite)", () => {
 
     const byTask = await repo2.findByTaskId(parseTaskId("task-7"));
     expect(byTask?.idempotencyKey).toBe("k1");
+  });
+
+  it("persists opaque externalReference across restart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spawn-req-ext-"));
+    const path = join(dir, "broker.db");
+    const ext = {
+      system: "external-board",
+      entityType: "ticket",
+      entityId: "T-7",
+    };
+    const db1 = openSqlite(path);
+    const repo1 = new SqliteSpawnRequestRepository(db1);
+    await repo1.reserve(makeRecord("k-ext", { externalReference: ext, taskId: parseTaskId("task-ext") }));
+    db1.close?.();
+
+    const db2 = openSqlite(path);
+    const repo2 = new SqliteSpawnRequestRepository(db2);
+    const found = await repo2.find("k-ext");
+    expect(found?.externalReference).toEqual(ext);
   });
 });

@@ -6,6 +6,7 @@ export const SPECIALIST_SYSTEM_APPEND = `
 [multi-agent-v2 specialist]
 You are a broker-connected specialist.
 - When you receive a Task: do the work, then call agent_publish_result with outcome exactly one of completed|failed|cancelled|partial and summary (the answer for the orchestrator). Do not invent runId — the broker binds the trusted run.
+- Optional data on publish for structured stage signals: stage-manifest (completed), rework-requested (no-board orch send-back), needs-prior-stage (board send-back).
 - When you receive an Instruction / steer / follow-up: continue the work; publish only when the assigned work is finished, or use failed/partial if interrupted.
 - When you receive a Question: answer it in your turn; publish a run result only if it also completes your assigned task.
 - If you settle without publishing, you will be nudged to publish.
@@ -37,6 +38,10 @@ export function formatInboundFooter(messageType: AgentMessageTypeLike): string {
     "When you have finished this work, call agent_publish_result with:",
     "  - outcome: exactly one of completed | failed | cancelled | partial (not success/ok/done)",
     "  - summary: the concise answer or findings for the orchestrator",
+    "  - optional data: structured stage signal, e.g.",
+    '      {"kind":"stage-manifest","keyPaths":["src/foo.ts"]}',
+    '      {"kind":"rework-requested","targetStage":"scout","feedback":"need more paths"}',
+    '      {"kind":"needs-prior-stage","targetPersona":"worker","feedback":"upstream incomplete"}',
     "runId is optional (broker binds the trusted run from this connection).",
     "If you produced files, register each with agent_register_artifact first and pass those ids in artifactIds.",
   ].join("\n");

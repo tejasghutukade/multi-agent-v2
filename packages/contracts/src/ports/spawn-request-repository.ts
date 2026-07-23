@@ -1,4 +1,5 @@
 import type { AgentId, PersonaId, ProjectId, TaskId } from "../ids";
+import type { ExternalReference } from "./broker-client";
 import type { WorkspaceMode } from "./workspace-manager";
 
 /**
@@ -14,6 +15,8 @@ export interface SpawnRequestRecord {
   taskId: TaskId | null;
   workspaceMode: WorkspaceMode | null;
   createdAt: string;
+  /** Opaque external correlation; carried for getSpawn / task.terminal (KTD8). */
+  externalReference?: ExternalReference;
 }
 
 export interface SpawnRequestRepository {
@@ -30,5 +33,10 @@ export interface SpawnRequestRepository {
    * is associated with the task.
    */
   findByTaskId(taskId: TaskId): Promise<SpawnRequestRecord | null>;
+  /**
+   * Bind the effective task id onto an existing spawn_keys row after the broker
+   * mints one (auto taskId path). Idempotent when the key already stores taskId.
+   */
+  bindTaskId(idempotencyKey: string, taskId: TaskId): Promise<void>;
   remove(idempotencyKey: string): Promise<void>;
 }

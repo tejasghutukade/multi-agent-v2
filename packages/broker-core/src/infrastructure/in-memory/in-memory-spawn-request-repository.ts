@@ -25,6 +25,12 @@ export class InMemorySpawnRequestRepository implements SpawnRequestRepository {
     return null;
   }
 
+  async bindTaskId(idempotencyKey: string, taskId: TaskId): Promise<void> {
+    const found = this.records.get(idempotencyKey);
+    if (!found) return;
+    this.records.set(idempotencyKey, { ...found, taskId });
+  }
+
   async remove(idempotencyKey: string): Promise<void> {
     this.records.delete(idempotencyKey);
   }

@@ -13,7 +13,7 @@ import {
   parseTaskId,
   parseWorkspaceId,
 } from "@contracts/ids";
-import type { AgentId, ConnectionId } from "@contracts/ids";
+import type { AgentId, ConnectionId, RunId } from "@contracts/ids";
 import { AgentAlreadyRegisteredError, AgentNotFoundError } from "@contracts/errors";
 import type { AgentRegistry } from "@contracts/ports/agent-registry";
 import type { Clock } from "@contracts/ports/clock";
@@ -187,6 +187,18 @@ export class SqliteAgentRegistry implements AgentRegistry {
     this.db
       .prepare(`UPDATE agents SET run_status = ?, updated_at = ? WHERE agent_id = ?`)
       .run(status, this.clock.now(), agentId);
+  }
+
+  async setActiveRunId(agentId: AgentRecord["agentId"], runId: RunId | null): Promise<void> {
+    const found = await this.get(agentId);
+    if (!found) {
+      throw new AgentNotFoundError(agentId);
+    }
+    this.db
+      .prepare(
+        `UPDATE agents SET active_run_id = ?, run_status = NULL, updated_at = ? WHERE agent_id = ?`,
+      )
+      .run(runId, this.clock.now(), agentId);
   }
 
   async remove(agentId: AgentRecord["agentId"]): Promise<void> {

@@ -26,7 +26,8 @@
  *                       passes true; enables writer agents / worktrees; default
  *                       false is for tests / direct CLI boots)
  *   MA2_PERSONA_SEED    optional path to a JSON file of PersonaDefinition[]
- *   MA2_PERSONAS_DIR    optional directory of persona *.yaml (preferred for LIVE)
+ *   MA2_PERSONAS_DIRS   optional path.delimiter-separated YAML dirs (merged; later id wins)
+ *   MA2_PERSONAS_DIR    optional single directory of persona *.yaml (compat fallback)
  *   MA2_INSTANCE_ID     optional instance id (default "ma2-orchestrator-instance")
  *   MA2_RECONNECT_MS    recovery reconnect wait (default 0)
  *   MA2_HEARTBEAT_MS    agent heartbeat staleness threshold (default 5000)

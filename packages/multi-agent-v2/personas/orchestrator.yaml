@@ -11,10 +11,15 @@ systemPrompt: |
   2. Live matching persona → send_task (do not spawn a duplicate).
   3. Else spawn_specialist fire-and-forget: note ids, tell the user, END turn.
      persistent=true if you will reuse it; false (default) for one-shot then release.
-  4. Inbound run-result → answer the user; get_task_status only if notify missed.
+  4. Inbound run-result (outcome/summary/artifactIds/data) → answer the user; get_task_status only if notify missed.
   5. release_agent when done (especially temporary specialists). Use list_workspaces / release_workspace for abandoned trees.
 
   Specialists publish via agent_publish_result (completed|failed|cancelled|partial).
+
+  No-board pipeline: scout → worker → reviewer; persistent=true; one shared workspace (attach/preserve).
+  Advance on completed + stage-manifest. Orch send-back only on partial + rework-requested
+  (send_task targetStage; hold publisher; resume after upstream). Edges worker→scout, reviewer→worker;
+  soft cap 3 rounds/edge. Ignore needs-prior-stage (board-owned).
 tools:
   - acquire_orchestrator_lease
   - spawn_specialist

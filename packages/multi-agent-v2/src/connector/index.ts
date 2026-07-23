@@ -40,6 +40,7 @@ import {
 } from "@contracts/ids";
 import type { AgentMessage } from "@contracts/messages";
 import type { RegisterArtifactResult } from "@contracts/ports/broker-client";
+import { isRecord } from "@contracts/wire/run-result-data";
 
 import { resolveBrokerPaths } from "../config.js";
 import { deliveryDebug } from "../delivery-debug.js";
@@ -290,6 +291,7 @@ export default function (pi: ExtensionAPI) {
     promptGuidelines: [
       "Use agent_publish_result when the assigned task is finished (or interrupted with failed/partial).",
       "outcome must be completed, failed, cancelled, or partial — never success/ok/done.",
+      'Optional data object for structured stage signals. Examples: {"kind":"stage-manifest","keyPaths":["src/foo.ts"]}, {"kind":"rework-requested","targetStage":"scout","feedback":"need more paths"}, {"kind":"needs-prior-stage","targetPersona":"worker","feedback":"upstream incomplete"}.',
     ],
     parameters: {
       type: "object",
@@ -313,6 +315,11 @@ export default function (pi: ExtensionAPI) {
           items: { type: "string" },
           description: "Artifact ids produced by the run (from agent_register_artifact).",
         },
+        data: {
+          type: "object",
+          description:
+            'Optional structured payload. Documented kinds: stage-manifest (completed stage metadata), rework-requested (no-board orch send-back: targetStage + feedback), needs-prior-stage (board send-back: targetPersona + feedback).',
+        },
       },
       required: ["outcome", "summary"],
     } as const,
@@ -323,6 +330,7 @@ export default function (pi: ExtensionAPI) {
       const artifactIds = Array.isArray(params.artifactIds)
         ? (params.artifactIds as string[])
         : [];
+      const data = isRecord(params.data) ? params.data : undefined;
       const runId = typeof params.runId === "string" && params.runId ? params.runId : "active";
       try {
         await callRpc(active.client, "publishRunResult", {
@@ -331,6 +339,7 @@ export default function (pi: ExtensionAPI) {
           artifactIds,
           warnings: [],
           nextActions: [],
+          ...(data !== undefined ? { data } : {}),
         });
         publishedThisRun = true;
       } catch (error) {
@@ -342,7 +351,7 @@ export default function (pi: ExtensionAPI) {
       return toolText(
         `published run result for ${runId}: ${params.outcome}` +
           (artifactIds.length > 0 ? ` (${artifactIds.length} artifact(s))` : ""),
-        { runId, outcome: params.outcome, artifactIds },
+        { runId, outcome: params.outcome, artifactIds, ...(data !== undefined ? { data } : {}) },
       );
     },
   });

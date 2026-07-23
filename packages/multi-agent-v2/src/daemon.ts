@@ -34,6 +34,10 @@ import {
   formatInboundAgentMessage,
   IdleGatedInjectQueue,
 } from "./inject-agent-message.js";
+import {
+  formatPersonaDirsEnv,
+  resolvePersonaDirectories,
+} from "./persona-directories.js";
 import { readyDelayMs, sleep } from "./ready-delay.js";
 import { formatBrokerSpawnLog, resolveBrokerBin } from "./resolve-broker-bin.js";
 import { resolveConnectorExtensionPath, extensionPackageRoot, resolvePersonasDir } from "./resolve-connector-extension-path.js";
@@ -156,13 +160,23 @@ export async function ensureBroker(
   const bin = resolveBrokerBin(cwd);
   console.log(formatBrokerSpawnLog(bin));
   const connectorPath = resolveConnectorExtensionPath();
-  const personasDir = resolvePersonasDir();
-  if (!personasDir) {
+  const packagePersonasDir = resolvePersonasDir();
+  if (!packagePersonasDir) {
     console.error(
-      `[ma2-daemon] WARNING: personas dir missing under ${extensionPackageRoot()} (tried personas/ and dist/personas/); broker will fall back to minimal defaults (no worker/poc)`,
+      `[ma2-daemon] WARNING: personas dir missing under ${extensionPackageRoot()} (tried personas/ and dist/personas/); broker will fall back to minimal defaults unless configured dirs supply personas`,
+    );
+  }
+  const personaDirs = resolvePersonaDirectories({
+    cwd,
+    packagePersonasDir,
+    env: process.env,
+  });
+  if (personaDirs.length === 0) {
+    console.error(
+      `[ma2-daemon] WARNING: no persona directories resolved; broker will use minimal defaults`,
     );
   } else {
-    console.log(`[ma2-daemon] personas dir: ${personasDir}`);
+    console.log(`[ma2-daemon] persona dirs (${personaDirs.length}): ${personaDirs.join(", ")}`);
   }
   const child = spawn(bin.command, bin.args, {
     cwd: bin.cwd ?? cwd,
@@ -181,7 +195,9 @@ export async function ensureBroker(
       // Absolute connector path so ProcessPiCli works with `pi install -l`
       // (no copy under .pi/extensions/multi-agent-v2 required).
       ...(connectorPath ? { MA2_CONNECTOR_EXT: connectorPath } : {}),
-      ...(personasDir ? { MA2_PERSONAS_DIR: personasDir } : {}),
+      ...(personaDirs.length > 0
+        ? { MA2_PERSONAS_DIRS: formatPersonaDirsEnv(personaDirs) }
+        : {}),
       ...(process.env.MA2_BASE_BRANCH
         ? { MA2_BASE_BRANCH: process.env.MA2_BASE_BRANCH }
         : {}),

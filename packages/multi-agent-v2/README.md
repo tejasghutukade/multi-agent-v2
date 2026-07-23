@@ -234,9 +234,48 @@ Optional checks: `workspaceMode=git-worktree` on a scout isolates under `.worktr
 - Worker spawn rejected / no `.worktrees/` → writers not enabled on LIVE, or missing `worker` persona / base branch. Broker log should list `worker` under `personas loaded`. Stale DBs are refreshed from YAML on each broker boot — quit Pi / kill `ma2-broker` after rebuild so the new seed upserts.
 - `writer worktree cap (N) exceeded` → too many *active* (ready) writer trees, or stale DB rows after manual `.worktrees` deletes. Call `list_workspaces` then `release_workspace` on abandoned ids; or set `MA2_MAX_WRITER_WORKTREES`. Preserved trees no longer count toward the cap.
 - Version changed only on main checkout → specialist did not cwd into the worktree (or persona was unknown and fell through to shared-readonly — fixed by requiring a known persona + upserting seed).
-- Spawn fails with `Persona not found: worker` → `MA2_PERSONAS_DIR` not set / `personas/worker.yaml` missing from the installed package; rebuild and reinstall the extension.
+- Spawn fails with `Persona not found: worker` → `MA2_PERSONAS_DIRS` / package `personas/worker.yaml` missing from the installed package; or custom id not listed in `.pi/settings.json` `multi-agent-v2.personaDirectories`. Rebuild, reinstall, restart broker; check daemon log for `persona dirs`.
 
 `release_agent` default is immediate pane close. Use `mode: "graceful"` only when you need full drain/settle/attest. `get_task_status` is inspection-only — not part of this oracle.
+
+**No-board orch multi-stage + rework oracle (P1–P8)**
+
+Use after the scout/worker smokes when validating dual-router stage support on the built-in orchestrator path (no workboard). Prefer a git project with scout/worker/reviewer personas enabled. Setup is the same `npm run build:extension` + `MA2_LIVE=1 pi` as above. Optional: `MA2_DEBUG_DELIVERY=1` on the first run if notify formatting is unclear.
+
+Standing instructions template (embed at scout spawn when useful):
+
+```text
+Pipeline: scout → worker → reviewer on one shared workspace.
+Use persistent=true; attachWorkspaceId for later stages; preserveWorkspace until the job is done.
+On partial + data.kind=rework-requested: send_task the targetStage agent; do not advance or release the publisher.
+Cap auto rework at 3 rounds per edge (worker→scout, reviewer→worker); then escalate to the user.
+```
+
+| # | You say / do | Pass if |
+|---|--------------|---------|
+| P1 | Ask orch to run a three-stage job (scout then worker then reviewer) on one feature | Orch spawns scout with `persistent=true`, ends turn; scout publishes `completed` + `data.kind=stage-manifest` with artifacts. |
+| P2 | Watch orch after scout result | Orch spawns worker with `attachWorkspaceId` + `persistent=true` (same workspace); does not release scout yet if still needed for rework. |
+| P3 | After worker result | Orch spawns reviewer with same `attachWorkspaceId` + `persistent=true`. |
+| P4 | Force or observe worker→scout rework | Worker publishes `partial` + `data.kind=rework-requested` with `targetStage: scout` and feedback; orch inbound shows rework footer. |
+| P5 | Orch handles rework | Orch `send_task`s the live scout (no new spawn); does not release the waiting worker. |
+| P6 | Scout re-publishes | Scout receives follow-up run (new `activeRunId`); second `agent_publish_result` succeeds with updated manifest. |
+| P7 | Resume worker | Orch `send_task`s the same worker; worker resumes and can publish again. |
+| P8 | Reviewer completes | Reviewer publishes `completed` + `stage-manifest`; orch reports to user; releases with workspace cleanup when done. |
+
+Fail fast: notify missing `data:` / `artifactIds:` lines → rebuild broker + extension. Second scout publish rejected → follow-up run mint regression. Orch treats `needs-prior-stage` as send-back → orch prompt regression (board-only signal).
+
+**External-router signal proof (E1–E4)**
+
+Board integration stays out of this repo. These steps prove the support surface an external router needs (correlation + structured publish). Prefer a small script or REPL against `BrokerClient`; pi-workboard is not required.
+
+| # | Do | Pass if |
+|---|----|---------|
+| E1 | `requestSpawn` a temporary specialist with `externalReference` (`system` / `entityType` / `entityId`) and an idempotency key | Spawn succeeds; `getSpawn(key).externalRef` round-trips the same opaque reference. |
+| E2 | Specialist publishes `completed` with `artifactIds` and `data: { kind: "stage-manifest", ... }` | `getRunResult(runId)` returns `data` + `artifactIds`; subscribe/`getEvents` observes `release.result_published` and/or `run.completed` for that run. |
+| E3 | Release / settle until the task terminals | `task.terminal` payload includes the same `externalReference` (correlate via spawn key / taskId). |
+| E4 | Separate run: publish `partial` + `data: { kind: "needs-prior-stage", targetPersona, feedback }` | `getRunResult` exposes that `data`; MA2 does not require orch hold-and-resume — the external router owns the column move. |
+
+Automated coverage for E1–E3 lives in `packages/broker-core/src/application/external-correlation.test.ts` and notify tests in `run-result-publish.test.ts`. E4 is covered by notify + type-guard tests; live proof is optional.
 
 ### Manual copy install (equivalent)
 
@@ -276,9 +315,10 @@ any old `ma2-broker` after rebuild so the new binary is what starts.
 
 - `/orchestrate --persona <id> --goal '<text>' [--timeout N] [--no-wait]` — acquire lease,
   spawn a specialist, wait for its **published result notify** (push), then release.
-  `--timeout N` is in **seconds** (default 120). Personas: `orchestrator`, `reviewer`, `scout`,
-  `worker`, `poc`.
-  via `MA2_PERSONAS_DIR` (or `MA2_PERSONA_SEED` JSON).
+  `--timeout N` is in **seconds** (default 120). Built-in personas: `orchestrator`, `reviewer`, `scout`,
+  `worker`, `poc`. Extra persona YAML dirs: `.pi/settings.json` → `multi-agent-v2.personaDirectories`
+  (merged with package `personas/` at broker boot; malformed files skipped). Escape hatch:
+  `MA2_PERSONAS_DIRS` (path-delimiter-separated) or legacy `MA2_PERSONAS_DIR` / `MA2_PERSONA_SEED` JSON.
 - `/release <agentId>` — release a specialist (immediate pane close; optional graceful via tool).
 - Tools: `acquire_orchestrator_lease`, `spawn_specialist`, `send_task`, `get_task_status`
   (inspection only), `list_agents` (default **live-only**; optional `includePersistentOffline` / `includeTerminated`), `list_workspaces`, `release_workspace`, `release_agent` (default immediate),

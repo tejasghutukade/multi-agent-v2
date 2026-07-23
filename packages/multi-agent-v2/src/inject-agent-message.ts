@@ -6,6 +6,10 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 import type { AgentMessage } from "@contracts/messages";
+import {
+  isNeedsPriorStage,
+  isReworkRequested,
+} from "@contracts/wire/run-result-data";
 
 import { deliveryDebug } from "./delivery-debug.js";
 import { sleep } from "./ready-delay.js";
@@ -13,21 +17,40 @@ import { sleep } from "./ready-delay.js";
 const INJECT_ATTEMPTS = 3;
 const INJECT_RETRY_MS = 2000;
 
+const ORCH_REWORK_FOOTER =
+  "Orch rework: send_task the named targetStage with the feedback; do not advance the pipeline; do not release the publishing agent — resume it after upstream re-publishes.";
+
+const BOARD_OWNED_FOOTER =
+  "Board owns this send-back (needs-prior-stage). Do not orch hold-and-resume or send_task for this signal; surface it if useful, otherwise continue.";
+
 export function formatInboundAgentMessage(
   message: AgentMessage,
   options?: { kindLabel?: string; footer?: string },
 ): string {
   const meta = message.body.metadata ?? {};
   if (meta.kind === "run_result_notify") {
-    return [
+    const lines = [
       `[Run result from ${message.from}]`,
       `outcome: ${String(meta.outcome ?? "")}`,
       `summary: ${String(meta.summary ?? message.body.text ?? "")}`,
       `taskId: ${String(meta.taskId ?? message.taskId ?? "")}`,
       `runId: ${String(meta.runId ?? message.runId ?? "")}`,
-      "",
-      "Use this result to answer the user. Do not poll get_task_status.",
-    ].join("\n");
+    ];
+    const artifactIds = meta.artifactIds;
+    if (Array.isArray(artifactIds) && artifactIds.length > 0) {
+      lines.push(`artifactIds: ${JSON.stringify(artifactIds)}`);
+    }
+    const data = meta.data;
+    if (data !== undefined) {
+      lines.push(`data: ${JSON.stringify(data)}`);
+    }
+    lines.push("", "Use this result to answer the user. Do not poll get_task_status.");
+    if (isReworkRequested(data)) {
+      lines.push("", ORCH_REWORK_FOOTER);
+    } else if (isNeedsPriorStage(data)) {
+      lines.push("", BOARD_OWNED_FOOTER);
+    }
+    return lines.join("\n");
   }
   const title = message.body.metadata?.["title"];
   const kind =
