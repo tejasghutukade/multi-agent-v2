@@ -198,6 +198,15 @@ export class SocketBrokerClient implements BrokerClient {
     return this.call("acquireOrchestratorLease", { projectId, holderAgentId, holderInstanceId });
   }
 
+  /** Acquire (or renew) the project stage_router lease slot. */
+  acquireStageRouterLease(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+  ): Promise<OrchestratorLease> {
+    return this.call("acquireStageRouterLease", { projectId, holderAgentId, holderInstanceId });
+  }
+
   /** WB-0069 — forward a structured lifecycle event to the broker. */
   ingestLifecycle(event: StructuredLifecycleEvent): Promise<void> {
     return this.call("ingestLifecycle", { event });

@@ -44,6 +44,10 @@ export function orchestratorAgentId(projectId: ProjectId): AgentId {
   return parseAgentId(`${projectId}:orchestrator`);
 }
 
+export function stageRouterAgentId(projectId: ProjectId): AgentId {
+  return parseAgentId(`${projectId}:stage-router`);
+}
+
 export function specialistAgentId(
   projectId: ProjectId,
   persona: PersonaId,

@@ -1,6 +1,6 @@
 import type { LeaseId, ProjectId } from "@contracts/ids";
 import type { LeaseRepository } from "@contracts/ports/lease-repository";
-import type { OrchestratorLease } from "@contracts/leases";
+import type { ControlPlaneLeaseKind, OrchestratorLease } from "@contracts/leases";
 
 export class InMemoryLeaseRepository implements LeaseRepository {
   private readonly leases = new Map<string, OrchestratorLease>();
@@ -10,10 +10,13 @@ export class InMemoryLeaseRepository implements LeaseRepository {
     this.leases.set(lease.leaseId, { ...lease });
   }
 
-  async findActiveByProject(projectId: ProjectId): Promise<OrchestratorLease | null> {
+  async findActiveByProjectAndKind(
+    projectId: ProjectId,
+    kind: ControlPlaneLeaseKind,
+  ): Promise<OrchestratorLease | null> {
     let best: OrchestratorLease | null = null;
     for (const lease of this.leases.values()) {
-      if (lease.projectId !== projectId) continue;
+      if (lease.projectId !== projectId || lease.kind !== kind) continue;
       if (!best || lease.fencingToken > best.fencingToken) best = lease;
     }
     return best ? { ...best } : null;

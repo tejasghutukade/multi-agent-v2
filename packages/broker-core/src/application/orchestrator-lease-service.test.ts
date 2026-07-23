@@ -206,4 +206,68 @@ describe("OrchestratorLeaseService (M1.6 epoch + instance)", () => {
       }),
     ).toBe(true);
   });
+
+  it("allows orchestrator and stage_router leases to coexist in one project", async () => {
+    const { service } = setup();
+    const projectId = parseProjectId("p");
+    const orch = await service.acquireOrchestrator(projectId, parseAgentId("p:orchestrator"), INSTANCE_A);
+    const sr = await service.acquireStageRouter(projectId, parseAgentId("p:stage-router"), INSTANCE_B);
+    expect(orch.kind).toBe("orchestrator");
+    expect(sr.kind).toBe("stage_router");
+    expect(orch.fencingToken).toBe(1);
+    expect(sr.fencingToken).toBe(1);
+    expect(
+      await service.validate({
+        projectId,
+        kind: "orchestrator",
+        holderAgentId: parseAgentId("p:orchestrator"),
+        holderInstanceId: INSTANCE_A,
+        fencingToken: orch.fencingToken,
+      }),
+    ).toBe(true);
+    expect(
+      await service.validate({
+        projectId,
+        kind: "stage_router",
+        holderAgentId: parseAgentId("p:stage-router"),
+        holderInstanceId: INSTANCE_B,
+        fencingToken: sr.fencingToken,
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a second stage_router holder while the slot is live", async () => {
+    const { service } = setup();
+    const projectId = parseProjectId("p");
+    await service.acquireStageRouter(projectId, parseAgentId("p:stage-router"), INSTANCE_A);
+    await expect(
+      service.acquireStageRouter(projectId, parseAgentId("p:stage-router-2"), INSTANCE_B),
+    ).rejects.toBeInstanceOf(OrchestratorLeaseConflictError);
+  });
+
+  it("keeps fencing independent per lease kind", async () => {
+    const { service } = setup();
+    const projectId = parseProjectId("p");
+    const orch = await service.acquireOrchestrator(projectId, parseAgentId("p:orchestrator"), INSTANCE_A);
+    const sr = await service.acquireStageRouter(projectId, parseAgentId("p:stage-router"), INSTANCE_B);
+    await service.takeover(projectId, parseAgentId("p:orchestrator-2"), INSTANCE_A, "orchestrator");
+    expect(
+      await service.validate({
+        projectId,
+        kind: "orchestrator",
+        holderAgentId: parseAgentId("p:orchestrator"),
+        holderInstanceId: INSTANCE_A,
+        fencingToken: orch.fencingToken,
+      }),
+    ).toBe(false);
+    expect(
+      await service.validate({
+        projectId,
+        kind: "stage_router",
+        holderAgentId: parseAgentId("p:stage-router"),
+        holderInstanceId: INSTANCE_B,
+        fencingToken: sr.fencingToken,
+      }),
+    ).toBe(true);
+  });
 });

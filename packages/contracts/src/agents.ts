@@ -11,7 +11,7 @@ import type {
 } from "./ids";
 import type { RunStatus } from "./runs";
 
-export type AgentRole = "orchestrator" | "specialist";
+export type AgentRole = "orchestrator" | "stage_router" | "specialist";
 
 /**
  * Explicit orchestration lifecycle states. "active" is intentionally absent:

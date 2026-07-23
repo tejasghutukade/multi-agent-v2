@@ -68,7 +68,9 @@ type WireResponse = {
 };
 
 function recipientAgentId(principal: ConnectionPrincipal): AgentId {
-  if (principal.kind === "orchestrator") return principal.auth.holderAgentId;
+  if (principal.kind === "orchestrator" || principal.kind === "stage_router") {
+    return principal.auth.holderAgentId;
+  }
   return principal.agentId;
 }
 
@@ -77,7 +79,7 @@ function senderAgentId(registry: InMemoryConnectionIdentityRegistry, connectionI
   if (state.status !== "authenticated") {
     throw new Error("send requires an authenticated connection");
   }
-  if (state.principal.kind === "orchestrator") {
+  if (state.principal.kind === "orchestrator" || state.principal.kind === "stage_router") {
     return state.principal.auth.holderAgentId;
   }
   return state.principal.agentId;

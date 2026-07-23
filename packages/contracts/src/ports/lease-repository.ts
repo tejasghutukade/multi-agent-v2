@@ -1,5 +1,5 @@
 import type { LeaseId, ProjectId } from "../ids";
-import type { OrchestratorLease } from "../leases";
+import type { ControlPlaneLeaseKind, OrchestratorLease } from "../leases";
 
 /**
  * Low-level durable store for leases. Implementations must make the
@@ -10,7 +10,10 @@ import type { OrchestratorLease } from "../leases";
  */
 export interface LeaseRepository {
   save(lease: OrchestratorLease): Promise<void>;
-  findActiveByProject(projectId: ProjectId): Promise<OrchestratorLease | null>;
+  findActiveByProjectAndKind(
+    projectId: ProjectId,
+    kind: ControlPlaneLeaseKind,
+  ): Promise<OrchestratorLease | null>;
   findById(leaseId: LeaseId): Promise<OrchestratorLease | null>;
   remove(leaseId: LeaseId): Promise<void>;
   /** Runs `fn` atomically; concurrent transactions are serialized. */

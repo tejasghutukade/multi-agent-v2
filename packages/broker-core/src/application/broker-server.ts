@@ -110,7 +110,7 @@ export class BrokerServer {
   }
 
   private recipientAgentId(principal: ConnectionPrincipal): AgentId {
-    if (principal.kind === "orchestrator") {
+    if (principal.kind === "orchestrator" || principal.kind === "stage_router") {
       return principal.auth.holderAgentId;
     }
     return principal.agentId;
@@ -137,8 +137,20 @@ export class BrokerServer {
       case "authenticate": {
         const params = request.params as AuthenticateRequest;
         const result = await this.broker.authenticate(params);
-        this.registry.bindOrchestrator(connectionId, params);
-        // Stamp lastHeartbeatAt so HeartbeatMonitor does not mark the orch
+        const kind = params.kind ?? "orchestrator";
+        const auth = {
+          projectId: params.projectId,
+          kind,
+          holderAgentId: params.holderAgentId,
+          holderInstanceId: params.holderInstanceId,
+          fencingToken: params.fencingToken,
+        };
+        if (kind === "stage_router") {
+          this.registry.bindStageRouter(connectionId, auth);
+        } else {
+          this.registry.bindOrchestrator(connectionId, auth);
+        }
+        // Stamp lastHeartbeatAt so HeartbeatMonitor does not mark the router
         // disconnected before the daemon's periodic heartbeats begin.
         await this.broker.heartbeat({
           agentId: params.holderAgentId,
@@ -240,12 +252,12 @@ export class BrokerServer {
         return { ok: true };
       case "requestSpawn": {
         const params = request.params as SpawnRequest;
-        const auth = this.registry.requireOrchestrator(connectionId);
+        const auth = this.registry.requirePrivilegedRouter(connectionId);
         return this.broker.requestSpawn(auth, params);
       }
       case "requestRelease": {
         const params = request.params as ReleaseRequest;
-        const auth = this.registry.requireOrchestrator(connectionId);
+        const auth = this.registry.requirePrivilegedRouter(connectionId);
         const receipt = await this.broker.requestRelease(auth, params);
         this.delivery.onClientDisconnected(params.agentId);
         return receipt;
@@ -261,6 +273,18 @@ export class BrokerServer {
           holderInstanceId: InstanceId;
         };
         return this.broker.acquireOrchestratorLease(
+          p.projectId,
+          p.holderAgentId,
+          p.holderInstanceId,
+        );
+      }
+      case "acquireStageRouterLease": {
+        const p = request.params as {
+          projectId: ProjectId;
+          holderAgentId: AgentId;
+          holderInstanceId: InstanceId;
+        };
+        return this.broker.acquireStageRouterLease(
           p.projectId,
           p.holderAgentId,
           p.holderInstanceId,

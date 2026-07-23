@@ -315,9 +315,19 @@ export class Broker implements BrokerClient {
     throw new OrchestratorLeaseNotHeldError(auth.projectId, auth.holderAgentId);
   }
 
+  /** Project recovery ops are orch-only; stage_router may not call them. */
+  private requireOrchestratorKind(auth: OrchestratorAuth): void {
+    const kind = auth.kind ?? "orchestrator";
+    if (kind !== "orchestrator") {
+      throw new Error("command requires an authenticated orchestrator connection");
+    }
+  }
+
   async authenticate(request: AuthenticateRequest): Promise<AuthenticateResult> {
+    const kind = request.kind ?? "orchestrator";
     const auth: OrchestratorAuth = {
       projectId: request.projectId,
+      kind,
       holderAgentId: request.holderAgentId,
       holderInstanceId: request.holderInstanceId,
       fencingToken: request.fencingToken,
@@ -328,23 +338,27 @@ export class Broker implements BrokerClient {
           reason: "fencing_token",
           fencingToken: request.fencingToken,
           instanceId: request.holderInstanceId,
+          kind,
           command: "authenticate",
         }),
       );
       throw new OrchestratorLeaseNotHeldError(request.projectId, request.holderAgentId);
     }
-    const orchId = request.holderAgentId;
-    const existing = await this.deps.registry.get(orchId);
+    const holderId = request.holderAgentId;
+    const role = kind === "stage_router" ? "stage_router" : "orchestrator";
+    const persona =
+      kind === "stage_router" ? parsePersonaId("stage-router") : parsePersonaId("orchestrator");
+    const existing = await this.deps.registry.get(holderId);
     if (!existing) {
       await this.register({
         projectId: request.projectId,
-        agentId: orchId,
-        persona: parsePersonaId("orchestrator"),
-        role: "orchestrator",
+        agentId: holderId,
+        persona,
+        role,
         status: "ready",
       });
     } else {
-      await this.deps.registry.updateStatus(orchId, "ready");
+      await this.deps.registry.updateStatus(holderId, "ready");
     }
     return { ok: true };
   }
@@ -364,6 +378,19 @@ export class Broker implements BrokerClient {
     holderInstanceId: InstanceId,
   ): Promise<OrchestratorLease> {
     return this.deps.lease.acquireOrchestrator(projectId, holderAgentId, holderInstanceId);
+  }
+
+  /**
+   * Acquire (or renew) the project stage_router lease slot. Concurrent with the
+   * orchestrator lease — workboard holds this while MA2 orch may still hold the
+   * orchestrator slot.
+   */
+  async acquireStageRouterLease(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+  ): Promise<OrchestratorLease> {
+    return this.deps.lease.acquireStageRouter(projectId, holderAgentId, holderInstanceId);
   }
 
   /**
@@ -451,7 +478,7 @@ export class Broker implements BrokerClient {
         reason: controlDecision.reason as ControlPlaneDenyReason,
       };
     }
-    if (principal.kind === "orchestrator") {
+    if (principal.kind === "orchestrator" || principal.kind === "stage_router") {
       await this.requireFencing(principal.auth);
     } else {
       const record = await this.deps.registry.get(principal.agentId);
@@ -546,16 +573,16 @@ export class Broker implements BrokerClient {
     message: AgentMessage,
     principal: MessagePrincipal,
   ): Promise<ControlPlaneDecision> {
-    // WB-0033 (§21): the control-plane policy binds an orchestrator principal to
-    // a registered orchestrator-role agent in the project. Agent principals are
-    // authorized by the broker's existing specialist-messaging policy and send
-    // flow, so the control-plane policy is skipped for them (no-op here).
-    if (principal.kind !== "orchestrator") {
+    // WB-0033 (§21): the control-plane policy binds a privileged router principal
+    // to a registered agent whose role matches the lease kind. Agent principals
+    // are authorized by the broker's existing specialist-messaging policy and
+    // send flow, so the control-plane policy is skipped for them (no-op here).
+    if (principal.kind !== "orchestrator" && principal.kind !== "stage_router") {
       return { allowed: true };
     }
     const senderRecord = await this.deps.registry.get(principal.auth.holderAgentId);
     return this.deps.controlPlanePolicy!.authorizeControlMessage({
-      principal: { kind: "orchestrator", auth: principal.auth },
+      principal: { kind: principal.kind, auth: principal.auth },
       senderRecord: senderRecord ? toControlPlaneRecord(senderRecord) : null,
       messageType: message.type,
     });
@@ -563,30 +590,27 @@ export class Broker implements BrokerClient {
 
   /**
    * WB-0033 (§21): broker-authoritative control-plane authorization for a
-   * privileged orchestrator command (spawn / release / reconcile / recover /
-   * retry). Builds the {@link OrchestratorCommandAuthorizationRequest} from the
-   * authenticated `auth` + the registered orchestrator record, then asks the
+   * privileged router command (spawn / release / reconcile / recover / retry).
+   * Builds the {@link OrchestratorCommandAuthorizationRequest} from the
+   * authenticated `auth` + the registered router record, then asks the
    * injected {@link ControlPlanePolicy}. On denial it audit-logs a
    * `control-plane.violation` and throws, so the command cannot proceed.
    */
   private async authorizeOrchestratorControl(auth: OrchestratorAuth): Promise<void> {
-    // requireFencing has already proven this principal holds the live
-    // orchestrator lease for auth.projectId. If a registry record exists for
-    // the holder, bind it to an orchestrator role in this project (§21 (a)):
-    // a holder whose record is a specialist, or is registered in a different
-    // project, is rejected. A missing record is permitted — a valid fencing
-    // token already proves lease ownership, and the orchestrator record is
-    // materialized by authenticate()/spawn — so we do not deny on absence.
+    // requireFencing has already proven this principal holds the live lease
+    // slot for auth.projectId + auth.kind. If a registry record exists for
+    // the holder, bind it to the matching router role in this project (§21 (a)).
     const record = await this.deps.registry.get(auth.holderAgentId);
     if (!record) return;
     const decision = await this.deps.controlPlanePolicy!.authorizeOrchestratorCommand({
       auth,
+      expectedRole: auth.kind ?? "orchestrator",
       orchestratorRecord: toControlPlaneRecord(record),
     });
     if (!decision.allowed) {
       await this.deps.audit.record(
         this.makeEvent(auth.projectId, auth.holderAgentId, EventType.ControlPlaneViolation, {
-          kind: "orchestrator",
+          kind: auth.kind ?? "orchestrator",
           reason: decision.reason,
           command: "privileged",
         }),
@@ -1555,6 +1579,7 @@ export class Broker implements BrokerClient {
    * silently delete retained workspaces/artifacts — M4-4).
    */
   async reconcile(auth: OrchestratorAuth): Promise<ReconciliationReport> {
+    this.requireOrchestratorKind(auth);
     await this.requireFencing(auth);
     // WB-0033 (§21): bind the orchestrator principal to a registered
     // orchestrator-role agent in the project (on top of fencing).
@@ -1637,6 +1662,7 @@ export class Broker implements BrokerClient {
    * restarted broker never spawns a second authoritative orchestrator.
    */
   async recover(auth: OrchestratorAuth, request: RecoverRequest): Promise<RecoveryReport> {
+    this.requireOrchestratorKind(auth);
     await this.requireFencing(auth);
     // WB-0033 (§21): bind the orchestrator principal to a registered
     // orchestrator-role agent in the project (on top of fencing).
@@ -1756,6 +1782,7 @@ export class Broker implements BrokerClient {
     auth: OrchestratorAuth,
     request: RetryOrphanedRequest,
   ): Promise<RetryReport> {
+    this.requireOrchestratorKind(auth);
     await this.requireFencing(auth);
     // WB-0033 (§21): bind the orchestrator principal to a registered
     // orchestrator-role agent in the project (on top of fencing).

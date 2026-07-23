@@ -1,5 +1,5 @@
 import type { AgentId, InstanceId, LeaseId, ProjectId } from "../ids";
-import type { OrchestratorAuth, OrchestratorLease } from "../leases";
+import type { ControlPlaneLeaseKind, OrchestratorAuth, OrchestratorLease } from "../leases";
 
 /**
  * The slice of lease behaviour the rest of the system depends on. The concrete
@@ -14,9 +14,16 @@ import type { OrchestratorAuth, OrchestratorLease } from "../leases";
  *   instance is rejected (see InstanceMismatchError) rather than silently
  *   succeeding.
  * - `validate` takes the full authenticated principal, never a bare token.
+ * - Exclusivity is per `(projectId, kind)` — orchestrator and stage_router
+ *   slots may both be live in one project.
  */
 export interface LeaseService {
   acquireOrchestrator(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+  ): Promise<OrchestratorLease>;
+  acquireStageRouter(
     projectId: ProjectId,
     holderAgentId: AgentId,
     holderInstanceId: InstanceId,
@@ -27,7 +34,11 @@ export interface LeaseService {
     projectId: ProjectId,
     holderAgentId: AgentId,
     holderInstanceId: InstanceId,
+    kind?: ControlPlaneLeaseKind,
   ): Promise<OrchestratorLease>;
   validate(input: OrchestratorAuth): Promise<boolean>;
-  getCurrentLease(projectId: ProjectId): Promise<OrchestratorLease | null>;
+  getCurrentLease(
+    projectId: ProjectId,
+    kind?: ControlPlaneLeaseKind,
+  ): Promise<OrchestratorLease | null>;
 }

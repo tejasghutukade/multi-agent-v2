@@ -74,13 +74,32 @@ const policy = new BrokerControlPlanePolicy();
 
 describe("Control-plane policy (WB-0033, §21)", () => {
   describe("authorizeControlMessage", () => {
-    it("allows an orchestrator bound to a registered orchestrator-role agent", async () => {
+    it("allows a stage_router bound to a registered stage_router-role agent", async () => {
+      const srId = parseAgentId(`${projectId}:stage-router`);
       const req: ControlMessageAuthorizationRequest = {
-        principal: { kind: "orchestrator", auth: orchAuth() },
-        senderRecord: orchRecord(),
+        principal: {
+          kind: "stage_router",
+          auth: orchAuth({ kind: "stage_router", holderAgentId: srId }),
+        },
+        senderRecord: orchRecord({ agentId: srId, role: "stage_router" }),
         messageType: "instruction",
       };
       expect(await policy.authorizeControlMessage(req)).toEqual({ allowed: true });
+    });
+
+    it("§21 (a): rejects a stage_router whose holder is registered as orchestrator", async () => {
+      const srId = parseAgentId(`${projectId}:stage-router`);
+      const req: ControlMessageAuthorizationRequest = {
+        principal: {
+          kind: "stage_router",
+          auth: orchAuth({ kind: "stage_router", holderAgentId: srId }),
+        },
+        senderRecord: orchRecord({ agentId: srId, role: "orchestrator" }),
+        messageType: "instruction",
+      };
+      const decision = await policy.authorizeControlMessage(req);
+      expect(decision.allowed).toBe(false);
+      expect(decision.reason).toBe("ORCHESTRATOR_IMPERSONATION");
     });
 
     it("allows an orchestrator with no registry record yet (fencing already proven)", async () => {

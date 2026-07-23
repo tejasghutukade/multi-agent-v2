@@ -73,7 +73,7 @@ describe("BrokerConnectionMethodGuard", () => {
 
   it("rejects privileged orchestrator methods without identity", () => {
     expect(() => guard.assertAllowed("requestSpawn", unauthenticated)).toThrow(
-      "command requires an authenticated orchestrator connection",
+      "command requires an authenticated privileged router connection",
     );
     expect(() => guard.assertAllowed("reconcile", unauthenticated)).toThrow(
       "command requires an authenticated orchestrator connection",
@@ -85,6 +85,29 @@ describe("BrokerConnectionMethodGuard", () => {
     const identity = registry.get("orch");
     expect(() => guard.assertAllowed("requestSpawn", identity)).not.toThrow();
     expect(() => guard.assertAllowed("requestRelease", identity)).not.toThrow();
+    expect(() => guard.assertAllowed("reconcile", identity)).not.toThrow();
+  });
+
+  it("allows stage_router-bound connections for spawn but not recover", () => {
+    const srAuth: OrchestratorAuth = {
+      ...MOCK_AUTH,
+      kind: "stage_router",
+      holderAgentId: parseAgentId("demo:stage-router"),
+    };
+    registry.bindStageRouter("sr", srAuth);
+    const identity = registry.get("sr");
+    expect(() => guard.assertAllowed("requestSpawn", identity)).not.toThrow();
+    expect(() => guard.assertAllowed("requestRelease", identity)).not.toThrow();
+    expect(() => guard.assertAllowed("listWorkspaces", identity)).not.toThrow();
+    expect(() => guard.assertAllowed("recover", identity)).toThrow(
+      "command requires an authenticated orchestrator connection",
+    );
+    expect(() => guard.assertAllowed("reconcile", identity)).toThrow(
+      "command requires an authenticated orchestrator connection",
+    );
+    expect(() => guard.assertAllowed("retryOrphanedTasks", identity)).toThrow(
+      "command requires an authenticated orchestrator connection",
+    );
   });
 
   it("rejects orchestrator-bound connections for agent-only methods", () => {
@@ -103,12 +126,13 @@ describe("BrokerConnectionMethodGuard", () => {
     expect(() => guard.assertAllowed("send", identity)).not.toThrow();
     expect(() => guard.assertAllowed("publishRunResult", identity)).not.toThrow();
     expect(() => guard.assertAllowed("requestSpawn", identity)).toThrow(
-      "command requires an authenticated orchestrator connection",
+      "command requires an authenticated privileged router connection",
     );
   });
 
   it("allows public and bind methods without authentication", () => {
     expect(() => guard.assertAllowed("acquireOrchestratorLease", unauthenticated)).not.toThrow();
+    expect(() => guard.assertAllowed("acquireStageRouterLease", unauthenticated)).not.toThrow();
     expect(() => guard.assertAllowed("authenticate", unauthenticated)).not.toThrow();
     expect(() => guard.assertAllowed("register", unauthenticated)).not.toThrow();
     expect(() => guard.assertAllowed("listAgents", unauthenticated)).not.toThrow();

@@ -9,6 +9,7 @@ import type { MessagePrincipal } from "./broker-client";
  */
 export type ConnectionPrincipal =
   | { kind: "orchestrator"; auth: OrchestratorAuth }
+  | { kind: "stage_router"; auth: OrchestratorAuth }
   | { kind: "agent"; agentId: AgentId; projectId: ProjectId; connectionId: ConnectionId };
 
 export type ConnectionIdentityState =
@@ -21,6 +22,8 @@ export const ConnectionMethodAccess = {
   ORCHESTRATOR_BIND: "orchestrator_bind",
   AGENT_BIND: "agent_bind",
   ORCHESTRATOR: "orchestrator",
+  /** Shared by orchestrator and stage_router (spawn / release / workspace). */
+  PRIVILEGED_ROUTER: "privileged_router",
   AGENT: "agent",
   ANY_AUTHENTICATED: "any_authenticated",
 } as const;
@@ -30,11 +33,12 @@ export type ConnectionMethodAccess =
 
 export const BROKER_METHOD_ACCESS: Readonly<Record<string, ConnectionMethodAccess>> = {
   acquireOrchestratorLease: ConnectionMethodAccess.PUBLIC,
+  acquireStageRouterLease: ConnectionMethodAccess.PUBLIC,
   authenticate: ConnectionMethodAccess.ORCHESTRATOR_BIND,
   register: ConnectionMethodAccess.AGENT_BIND,
   reconnect: ConnectionMethodAccess.AGENT_BIND,
-  requestSpawn: ConnectionMethodAccess.ORCHESTRATOR,
-  requestRelease: ConnectionMethodAccess.ORCHESTRATOR,
+  requestSpawn: ConnectionMethodAccess.PRIVILEGED_ROUTER,
+  requestRelease: ConnectionMethodAccess.PRIVILEGED_ROUTER,
   reconcile: ConnectionMethodAccess.ORCHESTRATOR,
   recover: ConnectionMethodAccess.ORCHESTRATOR,
   retryOrphanedTasks: ConnectionMethodAccess.ORCHESTRATOR,
@@ -46,8 +50,8 @@ export const BROKER_METHOD_ACCESS: Readonly<Record<string, ConnectionMethodAcces
   publishRunResult: ConnectionMethodAccess.AGENT,
   registerArtifact: ConnectionMethodAccess.AGENT,
   listAgents: ConnectionMethodAccess.READ,
-  listWorkspaces: ConnectionMethodAccess.ORCHESTRATOR,
-  releaseWorkspace: ConnectionMethodAccess.ORCHESTRATOR,
+  listWorkspaces: ConnectionMethodAccess.PRIVILEGED_ROUTER,
+  releaseWorkspace: ConnectionMethodAccess.PRIVILEGED_ROUTER,
   getTask: ConnectionMethodAccess.READ,
   getSpawn: ConnectionMethodAccess.READ,
   getRun: ConnectionMethodAccess.READ,
@@ -64,6 +68,7 @@ export const BROKER_METHOD_ACCESS: Readonly<Record<string, ConnectionMethodAcces
 export interface ConnectionIdentityRegistry {
   get(connectionId: string): ConnectionIdentityState;
   bindOrchestrator(connectionId: string, auth: OrchestratorAuth): void;
+  bindStageRouter(connectionId: string, auth: OrchestratorAuth): void;
   bindAgent(
     connectionId: string,
     agentId: AgentId,
@@ -72,6 +77,7 @@ export interface ConnectionIdentityRegistry {
   ): void;
   clear(connectionId: string): void;
   requireOrchestrator(connectionId: string): OrchestratorAuth;
+  requirePrivilegedRouter(connectionId: string): OrchestratorAuth;
   requireAgent(
     connectionId: string,
   ): { agentId: AgentId; projectId: ProjectId; connectionId: ConnectionId };

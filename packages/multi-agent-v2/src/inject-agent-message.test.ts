@@ -48,7 +48,7 @@ describe("formatInboundAgentMessage", () => {
     const text = formatInboundAgentMessage(
       fakeMessage({
         from: parseAgentId("worker"),
-        type: "message",
+        type: "progress",
         body: {
           text: "needs rework",
           metadata: {
@@ -80,7 +80,7 @@ describe("formatInboundAgentMessage", () => {
     const text = formatInboundAgentMessage(
       fakeMessage({
         from: parseAgentId("reviewer"),
-        type: "message",
+        type: "progress",
         body: {
           text: "upstream insufficient",
           metadata: {
@@ -110,7 +110,7 @@ describe("formatInboundAgentMessage", () => {
     const text = formatInboundAgentMessage(
       fakeMessage({
         from: parseAgentId("scout"),
-        type: "message",
+        type: "progress",
         body: {
           text: "scout done",
           metadata: {

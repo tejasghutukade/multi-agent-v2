@@ -53,6 +53,7 @@ export async function ensureOrchestratorAuth(): Promise<OrchestratorAuth> {
   const lease = await client.acquireOrchestratorLease(projectId, orchestratorId, instanceId);
   const auth: OrchestratorAuth = {
     projectId,
+    kind: "orchestrator",
     holderAgentId: orchestratorId,
     holderInstanceId: instanceId,
     fencingToken: lease.fencingToken,

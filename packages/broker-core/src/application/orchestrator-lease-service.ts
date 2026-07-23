@@ -1,6 +1,6 @@
 import type { AgentId, InstanceId, LeaseId, ProjectId } from "@contracts/ids";
 import { parseLeaseId } from "@contracts/ids";
-import type { OrchestratorAuth, OrchestratorLease } from "@contracts/leases";
+import type { ControlPlaneLeaseKind, OrchestratorAuth, OrchestratorLease } from "@contracts/leases";
 import { ORCHESTRATOR_LEASE_DEFAULT_TTL_MS } from "@contracts/leases";
 import type { Clock } from "@contracts/ports/clock";
 import type { IdGenerator } from "@contracts/ports/id-generator";
@@ -51,31 +51,49 @@ export class OrchestratorLeaseService implements LeaseService {
     return result;
   }
 
-  /**
-   * The fencing token is an ownership epoch: it increments only on a fresh
-   * acquire or a takeover (expired or explicit). A re-acquire by the SAME
-   * instance is treated as an ordinary heartbeat renewal (expiry extended,
-   * token unchanged). A re-acquire by a DIFFERENT instance conflicts.
-   */
   async acquireOrchestrator(
     projectId: ProjectId,
     holderAgentId: AgentId,
     holderInstanceId: InstanceId,
   ): Promise<OrchestratorLease> {
+    return this.acquire(projectId, holderAgentId, holderInstanceId, "orchestrator");
+  }
+
+  async acquireStageRouter(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+  ): Promise<OrchestratorLease> {
+    return this.acquire(projectId, holderAgentId, holderInstanceId, "stage_router");
+  }
+
+  /**
+   * The fencing token is an ownership epoch: it increments only on a fresh
+   * acquire or a takeover (expired or explicit). A re-acquire by the SAME
+   * instance is treated as an ordinary heartbeat renewal (expiry extended,
+   * token unchanged). A re-acquire by a DIFFERENT instance conflicts.
+   * Exclusivity is per `(projectId, kind)`.
+   */
+  private async acquire(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+    kind: ControlPlaneLeaseKind,
+  ): Promise<OrchestratorLease> {
     return this.runInTx(async () => {
-      const existing = await this.leases.findActiveByProject(projectId);
+      const existing = await this.leases.findActiveByProjectAndKind(projectId, kind);
       const now = this.clock.now();
       if (!existing) {
-        const lease = this.makeLease(projectId, holderAgentId, holderInstanceId, 1, now);
+        const lease = this.makeLease(projectId, kind, holderAgentId, holderInstanceId, 1, now);
         await this.leases.save(lease);
         await this.auditAcquired(projectId, holderAgentId, lease, false);
         return lease;
       }
       if (isLeaseExpired(existing, now)) {
-        // Expired-lease takeover: increment the epoch so a stale holder is fenced.
         await this.leases.remove(existing.leaseId);
         const lease = this.makeLease(
           projectId,
+          kind,
           holderAgentId,
           holderInstanceId,
           existing.fencingToken + 1,
@@ -83,8 +101,6 @@ export class OrchestratorLeaseService implements LeaseService {
         );
         await this.leases.save(lease);
         await this.auditAcquired(projectId, holderAgentId, lease, false);
-        // A stale holder is now fenced: its in-flight privileged commands carry
-        // the old token and will be rejected (§20.4 split-brain prevention).
         await this.auditTokenRotated(projectId, holderAgentId, existing.fencingToken, lease.fencingToken);
         return lease;
       }
@@ -93,11 +109,11 @@ export class OrchestratorLeaseService implements LeaseService {
           this.makeEvent(projectId, existing.agentId, EventType.OrchestratorLeaseConflict, {
             holder: existing.agentId,
             holderInstance: existing.instanceId,
+            kind,
           }),
         );
         throw new OrchestratorLeaseConflictError(projectId, existing.agentId);
       }
-      // Same holder + instance: heartbeat renewal — extend expiry, keep token.
       const renewed: OrchestratorLease = { ...existing, expiresAt: addMs(now, this.ttlMs) };
       await this.leases.save(renewed);
       return renewed;
@@ -120,7 +136,6 @@ export class OrchestratorLeaseService implements LeaseService {
       if (lease.fencingToken !== fencingToken) {
         throw new InvalidFencingTokenError(lease.fencingToken, fencingToken);
       }
-      // Heartbeat: extend expiry only; the epoch token is unchanged.
       const renewed: OrchestratorLease = { ...lease, expiresAt: addMs(now, this.ttlMs) };
       await this.leases.save(renewed);
       return renewed;
@@ -139,62 +154,71 @@ export class OrchestratorLeaseService implements LeaseService {
       }
       await this.leases.remove(leaseId);
       await this.audit.record(
-        this.makeEvent(lease.projectId, lease.agentId, EventType.OrchestratorLeaseReleased, {}),
+        this.makeEvent(lease.projectId, lease.agentId, EventType.OrchestratorLeaseReleased, {
+          kind: lease.kind,
+        }),
       );
     });
   }
 
   /**
    * Explicit ownership takeover: fences whatever currently holds the lease
-   * (even if still valid) and starts a new epoch. Use for operator-initiated
-   * failover.
+   * slot (even if still valid) and starts a new epoch. Use for
+   * operator-initiated failover.
    */
   async takeover(
     projectId: ProjectId,
     holderAgentId: AgentId,
     holderInstanceId: InstanceId,
+    kind: ControlPlaneLeaseKind = "orchestrator",
   ): Promise<OrchestratorLease> {
     return this.runInTx(async () => {
-      const existing = await this.leases.findActiveByProject(projectId);
+      const existing = await this.leases.findActiveByProjectAndKind(projectId, kind);
       const now = this.clock.now();
       if (existing) {
         await this.leases.remove(existing.leaseId);
       }
       const token = existing ? existing.fencingToken + 1 : 1;
-      const lease = this.makeLease(projectId, holderAgentId, holderInstanceId, token, now);
+      const lease = this.makeLease(projectId, kind, holderAgentId, holderInstanceId, token, now);
       await this.leases.save(lease);
       await this.audit.record(
         this.makeEvent(projectId, holderAgentId, EventType.OrchestratorLeaseConflict, {
           reason: "takeover",
           fencingToken: token,
+          kind,
         }),
       );
       if (existing) {
-        // Explicit takeover fences whatever held the lease; the prior holder's
-        // token is now superseded.
         await this.auditTokenRotated(projectId, holderAgentId, existing.fencingToken, token);
       }
       return lease;
     });
   }
 
-  async getCurrentLease(projectId: ProjectId): Promise<OrchestratorLease | null> {
-    return this.leases.findActiveByProject(projectId);
+  async getCurrentLease(
+    projectId: ProjectId,
+    kind: ControlPlaneLeaseKind = "orchestrator",
+  ): Promise<OrchestratorLease | null> {
+    return this.leases.findActiveByProjectAndKind(projectId, kind);
   }
 
   /**
    * Removes a lease that has passed its TTL and returns it. Used by a sweeper
-   * (or lazily on validation) to fence a stale orchestrator so a new holder can
-   * take over. Returns null when there is no expired lease to sweep.
+   * (or lazily on validation) to fence a stale holder so a new holder can take
+   * over. Returns null when there is no expired lease to sweep.
    */
-  async sweepStale(projectId: ProjectId): Promise<OrchestratorLease | null> {
-    const lease = await this.leases.findActiveByProject(projectId);
+  async sweepStale(
+    projectId: ProjectId,
+    kind: ControlPlaneLeaseKind = "orchestrator",
+  ): Promise<OrchestratorLease | null> {
+    const lease = await this.leases.findActiveByProjectAndKind(projectId, kind);
     if (lease && isLeaseExpired(lease, this.clock.now())) {
       await this.leases.remove(lease.leaseId);
       await this.audit.record(
         this.makeEvent(projectId, lease.agentId, EventType.OrchestratorLeaseConflict, {
           reason: "stale",
           fencingToken: lease.fencingToken,
+          kind,
         }),
       );
       return lease;
@@ -204,7 +228,8 @@ export class OrchestratorLeaseService implements LeaseService {
 
   async validate(input: OrchestratorAuth): Promise<boolean> {
     return this.runInTx(async () => {
-      const lease = await this.leases.findActiveByProject(input.projectId);
+      const kind = input.kind ?? "orchestrator";
+      const lease = await this.leases.findActiveByProjectAndKind(input.projectId, kind);
       if (!lease) return false;
       if (isLeaseExpired(lease, this.clock.now())) return false;
       if (lease.agentId !== input.holderAgentId) return false;
@@ -216,6 +241,7 @@ export class OrchestratorLeaseService implements LeaseService {
 
   private makeLease(
     projectId: ProjectId,
+    kind: ControlPlaneLeaseKind,
     agentId: AgentId,
     instanceId: InstanceId,
     fencingToken: number,
@@ -224,6 +250,7 @@ export class OrchestratorLeaseService implements LeaseService {
     return {
       leaseId: parseLeaseId(this.ids.generate("lease")),
       projectId,
+      kind,
       agentId,
       instanceId,
       fencingToken,
@@ -255,6 +282,7 @@ export class OrchestratorLeaseService implements LeaseService {
       this.makeEvent(projectId, agentId, EventType.OrchestratorLeaseAcquired, {
         fencingToken: lease.fencingToken,
         instanceId: lease.instanceId,
+        kind: lease.kind,
         renewed,
       }),
     );

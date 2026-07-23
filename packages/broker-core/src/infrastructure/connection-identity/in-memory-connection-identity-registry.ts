@@ -22,6 +22,10 @@ export class InMemoryConnectionIdentityRegistry implements ConnectionIdentityReg
     this.principals.set(connectionId, { kind: "orchestrator", auth });
   }
 
+  bindStageRouter(connectionId: string, auth: OrchestratorAuth): void {
+    this.principals.set(connectionId, { kind: "stage_router", auth });
+  }
+
   bindAgent(
     connectionId: string,
     agentId: AgentId,
@@ -44,6 +48,17 @@ export class InMemoryConnectionIdentityRegistry implements ConnectionIdentityReg
     const state = this.get(connectionId);
     if (state.status !== "authenticated" || state.principal.kind !== "orchestrator") {
       throw new Error("command requires an authenticated orchestrator connection");
+    }
+    return state.principal.auth;
+  }
+
+  requirePrivilegedRouter(connectionId: string): OrchestratorAuth {
+    const state = this.get(connectionId);
+    if (
+      state.status !== "authenticated" ||
+      (state.principal.kind !== "orchestrator" && state.principal.kind !== "stage_router")
+    ) {
+      throw new Error("command requires an authenticated privileged router connection");
     }
     return state.principal.auth;
   }
@@ -71,6 +86,9 @@ export class InMemoryConnectionIdentityRegistry implements ConnectionIdentityReg
   toMessagePrincipal(principal: ConnectionPrincipal): MessagePrincipal {
     if (principal.kind === "orchestrator") {
       return { kind: "orchestrator", auth: principal.auth };
+    }
+    if (principal.kind === "stage_router") {
+      return { kind: "stage_router", auth: principal.auth };
     }
     return {
       kind: "agent",

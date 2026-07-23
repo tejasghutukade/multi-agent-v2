@@ -53,7 +53,7 @@ describe("Concurrent lease acquisition (SQLite, two instances)", () => {
     );
     expect(results.every((r) => r.status === "rejected")).toBe(true);
 
-    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProject(PROJECT);
+    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProjectAndKind(PROJECT, "orchestrator");
     expect(current?.instanceId).toBe(INST_A);
     expect(await sA.validate(auth(PROJECT, AGENT_A, INST_A, current!.fencingToken))).toBe(true);
     expect(await sB.validate(auth(PROJECT, AGENT_B, INST_B, current!.fencingToken))).toBe(false);
@@ -73,7 +73,7 @@ describe("Concurrent lease acquisition (SQLite, two instances)", () => {
     expect(rA === "A" || rB === "B").toBe(true);
     expect(rA === "A-x" || rB === "B-x").toBe(true);
 
-    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProject(PROJECT);
+    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProjectAndKind(PROJECT, "orchestrator");
     expect(current).not.toBeNull();
     const validA = await sA.validate(auth(PROJECT, AGENT_A, INST_A, current!.fencingToken));
     const validB = await sB.validate(auth(PROJECT, AGENT_B, INST_B, current!.fencingToken));
@@ -93,7 +93,7 @@ describe("Concurrent lease acquisition (SQLite, two instances)", () => {
     );
     expect(results.every((r) => r.status === "fulfilled")).toBe(true);
 
-    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProject(PROJECT);
+    const current = await new SqliteLeaseRepository(openSqlite(dbPath)).findActiveByProjectAndKind(PROJECT, "orchestrator");
     expect(current!.fencingToken).toBe(first.fencingToken);
     expect(current!.fencingToken).toBe(1);
   });

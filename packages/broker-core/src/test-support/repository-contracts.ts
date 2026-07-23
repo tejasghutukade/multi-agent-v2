@@ -87,6 +87,7 @@ export function sampleLease(leaseId = "lease-1"): OrchestratorLease {
   return {
     leaseId: parseLeaseId(leaseId),
     projectId: parseProjectId("proj"),
+    kind: "orchestrator",
     agentId: parseAgentId("proj:o"),
     instanceId: parseInstanceId("inst-1"),
     fencingToken: 1,
@@ -328,11 +329,26 @@ export function describeLeaseRepositoryContract(create: () => LeaseRepository): 
       expect((await repo.findById(lease.leaseId))?.fencingToken).toBe(1);
     });
 
-    it("finds the active lease by project", async () => {
+    it("finds the active lease by project and kind", async () => {
       const repo = create();
       await repo.save(sampleLease());
-      const found = await repo.findActiveByProject(parseProjectId("proj"));
+      const found = await repo.findActiveByProjectAndKind(parseProjectId("proj"), "orchestrator");
       expect(found?.projectId).toBe(parseProjectId("proj"));
+      expect(found?.kind).toBe("orchestrator");
+    });
+
+    it("keeps orchestrator and stage_router slots independent", async () => {
+      const repo = create();
+      await repo.save(sampleLease("lease-orch"));
+      await repo.save({
+        ...sampleLease("lease-sr"),
+        kind: "stage_router",
+        agentId: parseAgentId("proj:stage-router"),
+      });
+      const orch = await repo.findActiveByProjectAndKind(parseProjectId("proj"), "orchestrator");
+      const sr = await repo.findActiveByProjectAndKind(parseProjectId("proj"), "stage_router");
+      expect(orch?.leaseId).toBe(parseLeaseId("lease-orch"));
+      expect(sr?.leaseId).toBe(parseLeaseId("lease-sr"));
     });
 
     it("removes a lease", async () => {

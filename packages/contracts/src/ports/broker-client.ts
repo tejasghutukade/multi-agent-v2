@@ -44,7 +44,12 @@ import type { ArtifactType } from "../artifacts";
 import type { SystemEvent } from "../events";
 import type { WorkspaceHandle, WorkspaceMode } from "./workspace-manager";
 import type { ResourcePolicy } from "./pi-runtime-adapter";
-import type { OrchestratorAuth, OrchestratorLease, ReleaseMode } from "../leases";
+import type {
+  ControlPlaneLeaseKind,
+  OrchestratorAuth,
+  OrchestratorLease,
+  ReleaseMode,
+} from "../leases";
 import type { EventHandler, Unsubscribe } from "./audit-logger";
 
 export interface RegisterAgentRequest {
@@ -122,6 +127,8 @@ export interface ReconnectedAgentResult {
  */
 export interface AuthenticateRequest {
   projectId: ProjectId;
+  /** Defaults to "orchestrator" when omitted (legacy callers). */
+  kind?: ControlPlaneLeaseKind;
   holderAgentId: AgentId;
   holderInstanceId: InstanceId;
   fencingToken: number;
@@ -426,6 +433,7 @@ export interface RetryReport {
  */
 export type MessagePrincipal =
   | { kind: "orchestrator"; auth: OrchestratorAuth }
+  | { kind: "stage_router"; auth: OrchestratorAuth }
   | { kind: "agent"; agentId: AgentId; projectId: ProjectId; connectionId: ConnectionId };
 
 export interface BrokerClient {
@@ -519,6 +527,17 @@ export interface BrokerClient {
    * reconcile, recover, retryOrphanedTasks).
    */
   acquireOrchestratorLease(
+    projectId: ProjectId,
+    holderAgentId: AgentId,
+    holderInstanceId: InstanceId,
+  ): Promise<OrchestratorLease>;
+  /**
+   * Acquire (or renew) the project stage_router lease slot. Concurrent with
+   * the orchestrator lease — workboard holds this while MA2 orch may still
+   * hold the orchestrator slot. Authenticate with the returned token before
+   * requestSpawn / requestRelease / send.
+   */
+  acquireStageRouterLease(
     projectId: ProjectId,
     holderAgentId: AgentId,
     holderInstanceId: InstanceId,

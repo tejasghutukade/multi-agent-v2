@@ -168,7 +168,7 @@ export async function ensureBroker(
   }
   const personaDirs = resolvePersonaDirectories({
     cwd,
-    packagePersonasDir,
+    ...(packagePersonasDir !== undefined ? { packagePersonasDir } : {}),
     env: process.env,
   });
   if (personaDirs.length === 0) {

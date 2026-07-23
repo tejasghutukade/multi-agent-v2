@@ -74,12 +74,14 @@ CREATE TABLE IF NOT EXISTS message_keys (
 CREATE TABLE IF NOT EXISTS leases (
   lease_id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'orchestrator',
   agent_id TEXT NOT NULL,
   instance_id TEXT NOT NULL,
   fencing_token INTEGER NOT NULL,
   expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_leases_project ON leases(project_id);
+CREATE INDEX IF NOT EXISTS idx_leases_project_kind ON leases(project_id, kind);
 
 CREATE TABLE IF NOT EXISTS personas (
   persona_id TEXT PRIMARY KEY,
@@ -158,6 +160,7 @@ export function openSqlite(path: string): DatabaseSync {
   migrateArtifactManifest(db);
   migrateAgentStandingInstructions(db);
   migrateSpawnKeysExternalReference(db);
+  migrateLeasesKind(db);
   // --- Concurrency / durability strategy (M1.6 #6) ---
   // WAL allows concurrent readers while a writer holds the lock, and makes
   // BEGIN IMMEDIATE acquisitions from other connections queue instead of
@@ -202,4 +205,13 @@ function migrateSpawnKeysExternalReference(db: DatabaseSync): void {
   if (!columns.some((c) => c.name === "external_reference")) {
     db.exec(`ALTER TABLE spawn_keys ADD COLUMN external_reference TEXT`);
   }
+}
+
+/** Defensive migration: control-plane lease kind (orchestrator | stage_router). */
+function migrateLeasesKind(db: DatabaseSync): void {
+  const columns = db.prepare(`PRAGMA table_info(leases)`).all() as { name: string }[];
+  if (!columns.some((c) => c.name === "kind")) {
+    db.exec(`ALTER TABLE leases ADD COLUMN kind TEXT NOT NULL DEFAULT 'orchestrator'`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_leases_project_kind ON leases(project_id, kind)`);
 }

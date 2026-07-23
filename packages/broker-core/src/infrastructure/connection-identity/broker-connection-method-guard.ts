@@ -22,6 +22,13 @@ function authenticatedRequiredMessage(method: string): string {
   return "command requires an authenticated connection";
 }
 
+function isPrivilegedRouter(state: ConnectionIdentityState): boolean {
+  return (
+    state.status === "authenticated" &&
+    (state.principal.kind === "orchestrator" || state.principal.kind === "stage_router")
+  );
+}
+
 export class BrokerConnectionMethodGuard implements ConnectionMethodGuard {
   assertAllowed(method: string, identityState: ConnectionIdentityState): void {
     const reason = this.denyReason(method, identityState);
@@ -46,6 +53,11 @@ export class BrokerConnectionMethodGuard implements ConnectionMethodGuard {
         }
         if (identityState.principal.kind !== "orchestrator") {
           return "command requires an authenticated orchestrator connection";
+        }
+        return null;
+      case ConnectionMethodAccess.PRIVILEGED_ROUTER:
+        if (!isPrivilegedRouter(identityState)) {
+          return "command requires an authenticated privileged router connection";
         }
         return null;
       case ConnectionMethodAccess.AGENT:
