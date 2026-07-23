@@ -234,7 +234,7 @@ Optional checks: `workspaceMode=git-worktree` on a scout isolates under `.worktr
 - Worker spawn rejected / no `.worktrees/` → writers not enabled on LIVE, or missing `worker` persona / base branch. Broker log should list `worker` under `personas loaded`. Stale DBs are refreshed from YAML on each broker boot — quit Pi / kill `ma2-broker` after rebuild so the new seed upserts.
 - `writer worktree cap (N) exceeded` → too many *active* (ready) writer trees, or stale DB rows after manual `.worktrees` deletes. Call `list_workspaces` then `release_workspace` on abandoned ids; or set `MA2_MAX_WRITER_WORKTREES`. Preserved trees no longer count toward the cap.
 - Version changed only on main checkout → specialist did not cwd into the worktree (or persona was unknown and fell through to shared-readonly — fixed by requiring a known persona + upserting seed).
-- Spawn fails with `Persona not found: worker` → `MA2_PERSONAS_DIR` not set / `personas/worker.yaml` missing from the installed package; rebuild and reinstall the extension.
+- Spawn fails with `Persona not found: worker` → `MA2_PERSONAS_DIRS` / package `personas/worker.yaml` missing from the installed package; or custom id not listed in `.pi/settings.json` `multi-agent-v2.personaDirectories`. Rebuild, reinstall, restart broker; check daemon log for `persona dirs`.
 
 `release_agent` default is immediate pane close. Use `mode: "graceful"` only when you need full drain/settle/attest. `get_task_status` is inspection-only — not part of this oracle.
 
@@ -315,9 +315,10 @@ any old `ma2-broker` after rebuild so the new binary is what starts.
 
 - `/orchestrate --persona <id> --goal '<text>' [--timeout N] [--no-wait]` — acquire lease,
   spawn a specialist, wait for its **published result notify** (push), then release.
-  `--timeout N` is in **seconds** (default 120). Personas: `orchestrator`, `reviewer`, `scout`,
-  `worker`, `poc`.
-  via `MA2_PERSONAS_DIR` (or `MA2_PERSONA_SEED` JSON).
+  `--timeout N` is in **seconds** (default 120). Built-in personas: `orchestrator`, `reviewer`, `scout`,
+  `worker`, `poc`. Extra persona YAML dirs: `.pi/settings.json` → `multi-agent-v2.personaDirectories`
+  (merged with package `personas/` at broker boot; malformed files skipped). Escape hatch:
+  `MA2_PERSONAS_DIRS` (path-delimiter-separated) or legacy `MA2_PERSONAS_DIR` / `MA2_PERSONA_SEED` JSON.
 - `/release <agentId>` — release a specialist (immediate pane close; optional graceful via tool).
 - Tools: `acquire_orchestrator_lease`, `spawn_specialist`, `send_task`, `get_task_status`
   (inspection only), `list_agents` (default **live-only**; optional `includePersistentOffline` / `includeTerminated`), `list_workspaces`, `release_workspace`, `release_agent` (default immediate),

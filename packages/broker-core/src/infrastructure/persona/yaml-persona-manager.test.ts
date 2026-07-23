@@ -78,6 +78,32 @@ description: Plans work
     expect(scout?.name).toBe("Scout");
     expect(await manager.get(parsePersonaId("missing"))).toBeNull();
   });
+
+  it("skips malformed yaml and still constructs the manager", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "personas-bad-"));
+    writeFileSync(
+      join(dir, "scout.yaml"),
+      `id: scout
+version: "1"
+name: Scout
+role: specialist
+description: Explores code
+`,
+    );
+    writeFileSync(
+      join(dir, "bad.yaml"),
+      `id: bad
+version: "1"
+name: Bad
+role: nope
+description: x
+`,
+    );
+    const manager = new YamlPersonaManager(dir);
+    const listed = await manager.list();
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.id).toBe(parsePersonaId("scout"));
+  });
 });
 
 describe("personaToLaunchConfig", () => {

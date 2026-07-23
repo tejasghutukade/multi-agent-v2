@@ -3,15 +3,20 @@
  *
  * Order:
  * 1. MA2_PERSONA_SEED — JSON file of PersonaDefinition[]
- * 2. MA2_PERSONAS_DIR — directory of *.yaml (YamlPersonaManager)
- * 3. fallback defaults (minimal, no tools/prompt)
+ * 2. MA2_PERSONAS_DIRS — path.delimiter-separated YAML directories (merged; later id wins)
+ * 3. MA2_PERSONAS_DIR — single directory of *.yaml (compat)
+ * 4. fallback defaults (minimal, no tools/prompt)
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { delimiter } from "node:path";
 
 import { parsePersonaId } from "@contracts/ids";
 import type { PersonaDefinition } from "@contracts/persona";
-import { loadPersonasFromDirectory } from "@broker-core/infrastructure/persona/yaml-persona-manager";
+import {
+  loadPersonasFromDirectories,
+  loadPersonasFromDirectory,
+} from "@broker-core/infrastructure/persona/yaml-persona-manager";
 
 export const DEFAULT_PERSONAS: PersonaDefinition[] = [
   {
@@ -53,6 +58,18 @@ export function loadPersonaSeed(
       if (raw.length > 0) return raw;
     } catch (error) {
       console.error("[broker] persona seed JSON load failed:", String(error));
+    }
+  }
+
+  const dirsEnv = env.MA2_PERSONAS_DIRS?.trim();
+  if (dirsEnv) {
+    const dirs = dirsEnv
+      .split(delimiter)
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+    if (dirs.length > 0) {
+      const fromDirs = loadPersonasFromDirectories(dirs);
+      if (fromDirs.length > 0) return fromDirs;
     }
   }
 
