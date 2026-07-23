@@ -1,6 +1,6 @@
 # ADR 0002 — Orchestrator exclusivity via lease and fencing token
 
-- Status: Accepted (Milestone 0)
+- Status: Accepted (Milestone 0); partially superseded by ADR 0006 (per-kind lease slots)
 
 ## Context
 

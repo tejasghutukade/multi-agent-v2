@@ -343,7 +343,8 @@ Both entries guard UI notifications behind `ctx.hasUI`, so they load in `tui`, `
 - **Instance id** is unique per orchestrator session (`ma2-orc-<random>`) and passed to
   the spawned broker (`MA2_INSTANCE_ID`). The session's lease acquire is a renewal of
   the broker-held lease; a *second* Pi session on the same project is refused the lease
-  with `OrchestratorLeaseConflictError` — one live orchestrator per project, enforced.
+  with `OrchestratorLeaseConflictError` — one live orchestrator **and** one live
+  stage_router per project (separate lease slots; they may run concurrently).
 
 ## Troubleshooting
 

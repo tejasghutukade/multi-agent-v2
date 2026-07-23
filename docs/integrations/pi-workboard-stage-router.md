@@ -18,14 +18,14 @@
 
 MA2 does **not** know about ticket ids, columns, or ticket types. Workboard-specific values travel only in opaque fields (`externalReference`, `RunResult.data`).
 
-Do **not** call MA2’s Pi tools (`spawn_specialist`, `send_task`, …) from workboard. Those tools belong to the MA2 orchestrator session. Workboard talks to the **same project broker** over the Unix socket as an external orchestrator.
+Do **not** call MA2’s Pi tools (`spawn_specialist`, `send_task`, …) from workboard. Those tools belong to the MA2 orchestrator session. Workboard talks to the **same project broker** over the Unix socket as an external **stage_router** (peer privileged role, concurrent with MA2 orch).
 
 ```text
 Ticket column change / timer / publish signal
         │
         ▼
   workboard router (your code)
-        │  BrokerClient: lease → requestSpawn / send / release / subscribe
+        │  BrokerClient: stage_router lease → requestSpawn / send / release / subscribe
         ▼
   MA2 broker (per project) ──► cmux pane + specialist Pi + connector
         │
@@ -57,7 +57,7 @@ Ticket column change / timer / publish signal
 
    Same formula as MA2 (`projectIdForCwd`). Workboard must use the same `projectId` for lease/spawn.
 
-4. **One orchestrator lease per project.** `requestSpawn` / `requestRelease` require an authenticated orchestrator with a valid fencing token. If the MA2 orch session already holds the lease, workboard’s acquire will conflict. For board-driven ticket work, **workboard should be the lease holder** for that project (or the user should not run MA2 orch as a concurrent router on the same project).
+4. **Peer lease slots (concurrent with orch).** Each project has two control-plane lease slots: `orchestrator` (MA2 orch) and `stage_router` (workboard). Workboard acquires the **stage_router** lease via `acquireStageRouterLease` — not the orch lease. Both routers may `requestSpawn` / `send` / `requestRelease` at the same time. Orch-only ops (`reconcile`, `recover`, `retryOrphanedTasks`) stay with MA2. Convention: each router should only release agents it spawned (v1 does not enforce spawn-owner tracking).
 
 ---
 
@@ -67,6 +67,7 @@ Use `SocketBrokerClient` (or any client implementing `BrokerClient`) against the
 
 ```ts
 import { SocketBrokerClient } from "@broker-core/application/broker-client";
+import { stageRouterAgentId } from "@contracts/ids";
 // or your vendored equivalent that speaks the same JSON-RPC over the unix socket
 
 const socketPath = join(projectCwd, ".pi/multi-agent-v2/broker.sock");
@@ -74,12 +75,13 @@ const client = new SocketBrokerClient(socketPath);
 await client.connect(); // if your client requires an explicit connect
 
 const projectId = /* same as MA2 projectIdForCwd(projectCwd) */;
-const holderAgentId = /* stable workboard orch id for this project, e.g. orch-<projectId> */;
+const holderAgentId = stageRouterAgentId(projectId); // `{projectId}:stage-router`
 const holderInstanceId = /* unique per workboard manager process, e.g. wb-mgr-<uuid> */;
 
-const lease = await client.acquireOrchestratorLease(projectId, holderAgentId, holderInstanceId);
+const lease = await client.acquireStageRouterLease(projectId, holderAgentId, holderInstanceId);
 const auth = {
   projectId,
+  kind: "stage_router" as const,
   holderAgentId,
   holderInstanceId,
   fencingToken: lease.fencingToken,
@@ -429,7 +431,7 @@ Set `preserveWorkspace: false` only when the ticket no longer needs that tree.
 
 - [ ] Resolve project socket + `projectId` the same way MA2 does
 - [ ] If using custom personas: set `.pi/settings.json` → `multi-agent-v2.personaDirectories` and restart broker
-- [ ] Acquire orchestrator lease + authenticate (sole router for board-driven project)
+- [ ] Acquire **stage_router** lease (`acquireStageRouterLease`) + authenticate with `kind: "stage_router"` (concurrent with MA2 orch)
 - [ ] `subscribe` before spawn
 - [ ] Every stage spawn sets unique `idempotencyKey` + `externalReference` for the ticket
 - [ ] Task / standing text instructs `stage-manifest` / `needs-prior-stage` (not orch rework)
@@ -437,7 +439,7 @@ Set `preserveWorkspace: false` only when the ticket no longer needs that tree.
 - [ ] Advance or move ticket in **workboard**; never expect MA2 to change columns
 - [ ] Chain stages with `attachWorkspaceId` + `preserveWorkspace`
 - [ ] Release agents when the stage assignment ends; use `task.terminal` when you need durable correlation after settle
-- [ ] Do not dual-hold the orch lease with an MA2 orch session on the same project
+- [ ] Do not take the **orchestrator** lease — leave that slot for MA2 orch concurrent jobs
 
 ---
 
@@ -449,7 +451,9 @@ Set `preserveWorkspace: false` only when the ticket no longer needs that tree.
 | `RunResult` | `packages/contracts/src/runs.ts` |
 | `stage-manifest` / `needs-prior-stage` / `rework-requested` | `packages/contracts/src/wire/run-result-data.ts` |
 | `task.terminal` payload | `packages/contracts/src/events.ts` (`TaskTerminalEvent`, `EventType.TaskTerminal`) |
-| Method access (spawn = orchestrator) | `packages/contracts/src/ports/connection-identity.ts` |
+| Method access (spawn = privileged router) | `packages/contracts/src/ports/connection-identity.ts` |
+| `stageRouterAgentId` | `packages/contracts/src/ids.ts` |
+| Lease kinds / auth | `packages/contracts/src/leases.ts` |
 | Socket paths / project id | `packages/multi-agent-v2/src/config.ts` |
 | Persona directory config (settings → dirs) | `packages/multi-agent-v2/src/persona-directories.ts` |
 | Orch tool shape (conceptual mirror only) | `packages/multi-agent-v2/src/orchestrator-tools.ts` (`spawn_specialist` → `requestSpawn`, `send_task` → `send`) |
