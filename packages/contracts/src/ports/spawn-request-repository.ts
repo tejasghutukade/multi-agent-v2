@@ -33,5 +33,10 @@ export interface SpawnRequestRepository {
    * is associated with the task.
    */
   findByTaskId(taskId: TaskId): Promise<SpawnRequestRecord | null>;
+  /**
+   * Bind the effective task id onto an existing spawn_keys row after the broker
+   * mints one (auto taskId path). Idempotent when the key already stores taskId.
+   */
+  bindTaskId(idempotencyKey: string, taskId: TaskId): Promise<void>;
   remove(idempotencyKey: string): Promise<void>;
 }

@@ -90,6 +90,12 @@ export class SqliteSpawnRequestRepository implements SpawnRequestRepository {
     return row ? rowToRecord(row) : null;
   }
 
+  async bindTaskId(idempotencyKey: string, taskId: TaskId): Promise<void> {
+    this.db
+      .prepare(`UPDATE spawn_keys SET task_id = ? WHERE key = ?`)
+      .run(taskId, idempotencyKey);
+  }
+
   async remove(idempotencyKey: string): Promise<void> {
     this.db.prepare(`DELETE FROM spawn_keys WHERE key = ?`).run(idempotencyKey);
   }

@@ -19,6 +19,6 @@ export function shouldMintFollowUpRun(input: ShouldMintFollowUpRunInput): boolea
   );
 }
 
-export function mintFollowUpRunId(generate: (prefix: string) => string): RunId {
+export function mintRunId(generate: (prefix: string) => string): RunId {
   return parseRunId(`run-${generate("r")}`);
 }

@@ -65,6 +65,20 @@ const writerPersona: PersonaDefinition = {
   workspacePolicy: { defaultMode: "git-worktree", requiresIsolatedWorktree: true },
 };
 
+const reviewerPersona: PersonaDefinition = {
+  id: parsePersonaId("reviewer"),
+  version: "1",
+  name: "Reviewer",
+  role: "specialist",
+  description: "Reviews",
+  communication: {
+    canSpawn: false,
+    canMessageAgents: true,
+    canMessageOrchestrator: false,
+    canMessageHuman: false,
+  },
+};
+
 function build() {
   const clock = new FakeClock();
   const ids = new DeterministicIdGenerator();
@@ -78,6 +92,7 @@ function build() {
   const workspaces = new InMemoryWorkspaceManager(ids, new FakeGitBackend());
   const personas = new InMemoryPersonaStore();
   personas.seed(writerPersona);
+  personas.seed(reviewerPersona);
   const spawnRequests = new InMemorySpawnRequestRepository();
   const projects = new InMemoryProjectRepository([
     { projectId: parseProjectId("p"), repoRoot: "/repo", baseBranch: "main" },
@@ -298,6 +313,40 @@ describe("U7 external correlation: task.terminal", () => {
     expect(terminal.length).toBe(1);
     const payload = terminal[0]?.payload as Record<string, unknown>;
     expect(payload.externalReference).toBeUndefined();
+  });
+
+  it("requestSpawn without taskId still binds spawn_keys and surfaces externalReference on task.terminal", async () => {
+    const b = build();
+    const auth = await releaseAuth(b);
+    const idem = "idem-auto-taskid";
+
+    const receipt = await b.client.requestSpawn(auth, {
+      projectId: b.projectId,
+      persona: parsePersonaId("reviewer"),
+      idempotencyKey: idem,
+      externalReference: EXT_REF,
+      initialTask: { title: "Auto task", description: "mint taskId path" },
+    });
+
+    const spawn = await b.client.getSpawn(idem);
+    expect(spawn?.externalRef).toEqual(EXT_REF);
+    expect(spawn?.taskId).not.toBeNull();
+    expect(spawn?.taskId).toBeDefined();
+
+    await b.registry.updateStatus(receipt.agentId, "connecting");
+    await b.registry.updateStatus(receipt.agentId, "ready");
+    await b.registry.updateStatus(receipt.agentId, "idle");
+    await b.registry.updateStatus(receipt.agentId, "working");
+    await b.client.requestRelease(auth, {
+      projectId: b.projectId,
+      agentId: receipt.agentId,
+      mode: "forced",
+    });
+
+    const terminal = b.audit.recorded().filter((e) => e.type === EventType.TaskTerminal);
+    expect(terminal.length).toBe(1);
+    const payload = terminal[0]?.payload as Record<string, unknown>;
+    expect(payload.externalReference).toEqual(EXT_REF);
   });
 });
 

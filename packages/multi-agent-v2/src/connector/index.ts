@@ -40,6 +40,7 @@ import {
 } from "@contracts/ids";
 import type { AgentMessage } from "@contracts/messages";
 import type { RegisterArtifactResult } from "@contracts/ports/broker-client";
+import { isRecord } from "@contracts/wire/run-result-data";
 
 import { resolveBrokerPaths } from "../config.js";
 import { deliveryDebug } from "../delivery-debug.js";
@@ -329,13 +330,7 @@ export default function (pi: ExtensionAPI) {
       const artifactIds = Array.isArray(params.artifactIds)
         ? (params.artifactIds as string[])
         : [];
-      const data =
-        params.data !== undefined &&
-        typeof params.data === "object" &&
-        params.data !== null &&
-        !Array.isArray(params.data)
-          ? (params.data as Record<string, unknown>)
-          : undefined;
+      const data = isRecord(params.data) ? params.data : undefined;
       const runId = typeof params.runId === "string" && params.runId ? params.runId : "active";
       try {
         await callRpc(active.client, "publishRunResult", {

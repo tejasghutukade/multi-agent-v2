@@ -86,6 +86,16 @@ describe.each(factories)("SpawnRequestRepository (%s)", (_name, create) => {
     await repo.reserve(makeRecord("k1", { taskId: null }));
     expect(await repo.findByTaskId(parseTaskId("task-7"))).toBeNull();
   });
+
+  it("bindTaskId updates spawn_keys so findByTaskId resolves", async () => {
+    const repo = create();
+    await repo.reserve(makeRecord("k1", { taskId: null }));
+    expect(await repo.findByTaskId(parseTaskId("task-7"))).toBeNull();
+    await repo.bindTaskId("k1", parseTaskId("task-7"));
+    const found = await repo.findByTaskId(parseTaskId("task-7"));
+    expect(found?.idempotencyKey).toBe("k1");
+    expect(found?.taskId).toBe(parseTaskId("task-7"));
+  });
 });
 
 describe("SpawnRequestRepository durability (sqlite)", () => {

@@ -6,7 +6,6 @@ import {
   parseAgentId,
   parseMessageId,
   parsePersonaId,
-  parseRunId,
   parseSessionId,
   parseSurfaceId,
   parseTaskId,
@@ -107,7 +106,7 @@ import { AgentRegistrationService } from "./agent-registration-service";
 import { BrokerControlPlanePolicy } from "./control-plane-policy";
 import { buildInitialTaskRecord } from "../infrastructure/task/materialize-initial-task";
 import {
-  mintFollowUpRunId,
+  mintRunId,
   shouldMintFollowUpRun,
 } from "../infrastructure/task/materialize-follow-up-run";
 import { mapLifecycleEvent, type StructuredLifecycleEvent } from "./lifecycle-event-mapper";
@@ -984,6 +983,7 @@ export class Broker implements BrokerClient {
     try {
       const project = await this.deps.projects.get(request.projectId);
       const taskId = request.taskId ?? parseTaskId(`task-${this.deps.ids.generate("t")}`);
+      await this.deps.spawnRequests.bindTaskId(request.idempotencyKey, taskId);
       const workspace = request.attachWorkspaceId
         ? // Reuse a preserved workspace (mode + path derived from it).
           await this.deps.workspaces.attach({
@@ -1113,7 +1113,7 @@ export class Broker implements BrokerClient {
         activeRunId:
           request.activeRunId ??
           (request.initialTask && !request.taskId
-            ? parseRunId(`run-${this.deps.ids.generate("r")}`)
+            ? mintRunId((prefix) => this.deps.ids.generate(prefix))
             : null),
         persistent: request.persistent ?? false,
         ...(standing ? { standingInstructions: standing } : {}),
@@ -1845,12 +1845,19 @@ export class Broker implements BrokerClient {
   }
 
   /**
-   * KTD6 / R10: when a send targets an idle persistent agent whose current run
-   * already has a published result, mint a fresh activeRunId so a follow-up
-   * publish can succeed (one-result-per-run invariant).
+   * When a send targets an idle persistent agent whose current run already has
+   * a published result, mint a fresh activeRunId so a follow-up publish can
+   * succeed (one-result-per-run invariant).
    */
   private async maybeMintFollowUpRun(recipient: AgentRecord): Promise<void> {
-    if (!recipient.activeRunId || !this.deps.runResults) return;
+    if (
+      !recipient.activeRunId ||
+      !this.deps.runResults ||
+      recipient.status !== "idle" ||
+      !recipient.persistent
+    ) {
+      return;
+    }
     const existingResult = await this.deps.runResults.getByRunId(recipient.activeRunId);
     if (
       !shouldMintFollowUpRun({
@@ -1862,7 +1869,7 @@ export class Broker implements BrokerClient {
     ) {
       return;
     }
-    const newRunId = mintFollowUpRunId((prefix) => this.deps.ids.generate(prefix));
+    const newRunId = mintRunId((prefix) => this.deps.ids.generate(prefix));
     await this.deps.registry.setActiveRunId(recipient.agentId, newRunId);
     this.deps.audit.record(
       this.makeEvent(recipient.projectId, recipient.agentId, EventType.RunStarted, {
@@ -2183,7 +2190,9 @@ export class Broker implements BrokerClient {
           ? results[results.length - 1]
           : null;
     const runIds = results.map((r) => r.runId);
-    const spawn = await this.deps.spawnRequests.findByTaskId(params.taskId);
+    const spawn =
+      (await this.deps.spawnRequests.findByTaskId(params.taskId)) ??
+      (task.idempotencyKey ? await this.deps.spawnRequests.find(task.idempotencyKey) : null);
     this.deps.audit.record(
       this.makeEvent(
         task.projectId,
